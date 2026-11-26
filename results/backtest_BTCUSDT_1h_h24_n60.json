@@ -1,0 +1,82 @@
+{
+  "by_step": {
+    "1": {
+      "n": 60,
+      "mape_kronos": 0.4450379453969474,
+      "mape_naive": 0.38553470392178296,
+      "hit_kronos": 0.4576271186440678,
+      "hit_momentum": 0.4915254237288136,
+      "coverage80_kronos": 0.5666666666666667,
+      "coverage80_rw": 0.55,
+      "width80_kronos": 0.6179780419224193,
+      "width80_rw": 0.7266254004681695,
+      "crps_kronos": 0.3609367943215442,
+      "crps_rw": 0.33344262104900546
+    },
+    "6": {
+      "n": 60,
+      "mape_kronos": 1.0456098208211824,
+      "mape_naive": 0.9769463577125111,
+      "hit_kronos": 0.45,
+      "hit_momentum": 0.5666666666666667,
+      "coverage80_kronos": 0.4666666666666667,
+      "coverage80_rw": 0.7333333333333333,
+      "width80_kronos": 1.2371013852176236,
+      "width80_rw": 2.210100538681836,
+      "crps_kronos": 0.8311156611491732,
+      "crps_rw": 0.7547871406194738
+    },
+    "12": {
+      "n": 60,
+      "mape_kronos": 1.2787300142252875,
+      "mape_naive": 1.1525764746705667,
+      "hit_kronos": 0.38333333333333336,
+      "hit_momentum": 0.6,
+      "coverage80_kronos": 0.4666666666666667,
+      "coverage80_rw": 0.75,
+      "width80_kronos": 1.566846257389891,
+      "width80_rw": 3.131906682129043,
+      "crps_kronos": 1.0248008358540888,
+      "crps_rw": 0.9091171754994145
+    },
+    "24": {
+      "n": 60,
+      "mape_kronos": 1.8499651468543474,
+      "mape_naive": 1.4841812192877142,
+      "hit_kronos": 0.4166666666666667,
+      "hit_momentum": 0.43333333333333335,
+      "coverage80_kronos": 0.38333333333333336,
+      "coverage80_rw": 0.7,
+      "width80_kronos": 2.472020343701998,
+      "width80_rw": 4.647418495428179,
+      "crps_kronos": 1.430048151031348,
+      "crps_rw": 1.1216687622756893
+    }
+  },
+  "strategy": {
+    "trades": 17,
+    "long": 9,
+    "short": 9,
+    "return_pct": -24.774361253244248,
+    "buy_and_hold_pct": -28.273669456655558,
+    "win_rate": 0.47058823529411764,
+    "max_drawdown_pct": -26.798764307686497,
+    "fees_paid": 320.821151521281
+  },
+  "config": {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "horizon": 24,
+    "origins": 60,
+    "samples": 30,
+    "context": 512,
+    "model": "Kronos-small",
+    "threshold": 0.1,
+    "fee": 0.001,
+    "seed": 0,
+    "period": [
+      "2026-09-27 12:00:00",
+      "2026-11-25 12:00:00"
+    ]
+  }
+}
