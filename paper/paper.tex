@@ -1,0 +1,349 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\input{generated.tex}
+
+\title{Do Financial Foundation Models Produce Calibrated Forecasts?\\
+\large An Out-of-Sample Evaluation of Kronos on Hourly Cryptocurrency Data}
+\author{Lorenzo Doganieri\\\small\url{https://github.com/LorenzoDoga/kronos-dashboard}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Financial foundation models are increasingly presented as tools that forecast cryptocurrency prices. We
+evaluate Kronos, a model pre-trained on over twelve billion candlesticks, on \NTotal{} strictly
+out-of-sample daily forecasts of hourly BTC, ETH and SOL prices (\TestStart{} to \TestEnd{}), with all
+choices fixed on an earlier validation period. Against a GARCH(1,1)-$t$ model and a bootstrap random walk,
+Kronos produces significantly worse predictive distributions at every horizon from 1 to 24 hours (fair
+CRPS \CrpsKronos{} vs.\ \CrpsGarch{}~bp at 24h; Diebold--Mariano $p<0.001$). Its 80\% intervals cover only
+\CovKronos{} of outcomes, its median is a worse point forecast than no change, and its directional accuracy
+(\HitKronos{}) is indistinguishable from chance. Trading rules built on it do not survive fees, funding and
+a correction for multiple testing. An exploratory decomposition shows that the error is dominated by a
+spurious drift: once forecasts are recentred and rescaled on validation data, Kronos approaches GARCH and is
+statistically indistinguishable from it at 6--12 hours, and its volatility forecasts carry significant
+information beyond GARCH. The results suggest using such models as calibrated volatility tools rather than
+as price predictors.
+\end{abstract}
+
+\section{Introduction}
+
+Foundation models for time series, pre-trained on very large and heterogeneous corpora and applied
+zero-shot to new series, have become a popular alternative to task-specific models
+\citep{ansari2024chronos,das2024timesfm,woo2024moirai}. Kronos \citep{shi2025kronos} specialises
+this idea to financial markets: it tokenises open--high--low--close--volume (OHLCV) candlesticks and is
+pre-trained autoregressively on more than twelve billion candles from 45 exchanges. Because it
+generates sample paths, it produces a full predictive distribution rather than a point forecast.
+
+Such models are increasingly promoted, especially on social media, as tools that ``predict'' cryptocurrency
+prices. Two claims are commonly conflated: that the model's forecasts are \emph{accurate} and
+\emph{well calibrated}, and that they can be turned into a \emph{profitable} trading rule. Neither follows
+from strong performance on the aggregate benchmarks reported at release, and both are notoriously easy to
+overstate through in-sample tuning, short evaluation windows and omitted trading costs.
+
+This paper asks a narrow, testable question: \emph{out of sample, on liquid cryptocurrencies at an hourly
+frequency and a one-day horizon, does Kronos produce predictive distributions that are competitive with
+simple econometric baselines, and does it add economically meaningful information?} We make the
+following contributions:
+\begin{enumerate}
+  \item A pre-registered, strictly out-of-sample protocol over \NOrigins{} daily forecast origins for each of
+        BTC, ETH and SOL (\NTotal{} forecasts in total), with all tuning confined to an earlier validation period.
+  \item An evaluation with proper scoring rules (fair CRPS), calibration diagnostics (coverage, PIT)
+        and Diebold--Mariano tests against a bootstrap random walk and a GARCH(1,1)-$t$ model.
+  \item A separate assessment of the model as a \emph{volatility} forecaster, a task where predictability
+        is well documented, using QLIKE loss, Mincer--Zarnowitz regressions and an encompassing test.
+  \item An economic evaluation of directional and volatility-targeting strategies net of fees, slippage
+        and realised perpetual-futures funding, with Sharpe ratios deflated for multiple testing.
+\end{enumerate}
+All code, raw forecast samples and the live dashboard used for an ongoing forward test are public.
+
+\section{Related work}
+
+\paragraph{Time-series foundation models.} Chronos \citep{ansari2024chronos} quantises scaled values into
+tokens and trains a language-model architecture; TimesFM \citep{das2024timesfm} is a decoder-only patched
+transformer; Moirai \citep{woo2024moirai} uses masked encoding with mixture distributions. Kronos
+\citep{shi2025kronos} differs in being trained exclusively on financial candlesticks with a dedicated
+hierarchical tokenizer, and reports gains over general-purpose models on price and volatility forecasting.
+
+\paragraph{Forecast evaluation.} We follow the principle of maximising sharpness subject to calibration
+\citep{gneiting2007calibration}, scored with the continuous ranked probability score
+\citep{gneiting2007scoring} in its ensemble-size-unbiased ``fair'' form \citep{ferro2014fair}. Predictive
+accuracy is compared with the test of \citet{diebold1995comparing} using a Newey--West variance
+\citep{newey1987simple}.
+
+\paragraph{Volatility.} GARCH models \citep{bollerslev1986garch} remain a strong benchmark, and realised
+variance from intraday returns is the standard proxy for the latent target \citep{andersen1998answering}.
+QLIKE is robust to noise in this proxy \citep{patton2011volatility}. Volatility forecasts have direct economic
+use in volatility-managed portfolios \citep{moreira2017volatility}.
+
+\paragraph{Market efficiency and backtest overfitting.} Weak-form efficiency \citep{fama1970efficient}
+implies little predictability of returns; early evidence of Bitcoin inefficiency \citep{urquhart2016inefficiency}
+has motivated many trading studies. The deflated Sharpe ratio \citep{bailey2014deflated} corrects reported
+performance for the number of strategies tried and for non-normal returns.
+
+\section{Data and protocol}\label{sec:data}
+
+\paragraph{Data.} Hourly OHLCV candles for BTCUSDT, ETHUSDT and SOLUSDT were obtained from the public
+Binance market-data API, from 1 October 2025 to 26 November 2026 (10{,}112 candles per asset, no gaps).
+Funding rates for the corresponding USDT-margined perpetual
+contracts were obtained from the public Binance futures API.
+
+\paragraph{Forecast origins.} An origin is the close of the 23:00~UTC candle. At each origin the model
+receives the previous 512 hourly candles (its maximum context) and forecasts the 24 candles of the next
+calendar day. Origins are therefore one day apart and their 24-hour targets never overlap.
+
+\paragraph{Validation and test split.} The \emph{validation} period runs from 22 October 2025 to
+31 January 2026 (51 origins per asset, every second day). The \emph{test} period runs from
+\TestStart{} to \TestEnd{} (\NOrigins{} consecutive origins per asset). The following choices were fixed
+before any test-period forecast was examined: the candidate sampling configurations, the selection
+criterion (lowest mean fair CRPS on validation across all assets and horizons), the recalibration
+procedure, the strategy rules and thresholds, and the cost model.
+
+\paragraph{Model.} We use Kronos-small (24.7M parameters) with its official tokenizer and the reference
+inference code. Kronos's default prediction routine averages its sample paths; we instead retain
+$n=30$ independent paths per origin. Three sampling configurations were evaluated on validation:
+temperature $T\in\{1.0,1.3\}$ and nucleus threshold top-$p\in\{0.9,1.0\}$
+(Table~\ref{tab:val}).
+
+\section{Methods}\label{sec:methods}
+
+All forecasts are expressed as log returns $y_{t,h}=\log(P_{t+h}/P_t)$, $h=1,\dots,24$, which makes
+scores comparable across assets. Scores are reported in basis points (bp).
+
+\paragraph{Baselines.} (i) \emph{Bootstrap random walk} (RW): 1{,}000 paths obtained by resampling the
+demeaned hourly log returns of the last 512 hours. (ii) \emph{GARCH(1,1)-$t$} with zero mean, re-estimated
+at every origin on the last 1{,}000 hourly returns, with 1{,}000 simulated paths. (iii) For point
+forecasts, the \emph{no-change} forecast $\hat y=0$. (iv) For direction, 24h \emph{momentum}.
+
+\paragraph{Scores.} For an ensemble $x_1,\dots,x_n$ and outcome $y$ the fair CRPS is
+\begin{equation}
+\mathrm{CRPS}_{\text{fair}} = \frac1n\sum_i |x_i-y| - \frac{1}{2n(n-1)}\sum_{i,j}|x_i-x_j|,
+\end{equation}
+which is unbiased for the CRPS of the underlying distribution regardless of $n$ \citep{ferro2014fair}, so
+Kronos's 30 paths and the baselines' 1{,}000 paths are compared on equal terms. We report empirical
+coverage of central 50\%, 80\% and 90\% intervals and PIT histograms, and test directional accuracy with
+Wilson intervals \citep{wilson1927probable}.
+
+\paragraph{Recalibration.} Calibration problems can often be fixed without retraining. For each horizon
+$h$ we rescale the paths around their median, $\tilde x_i = m + k_h (x_i - m)$, and choose
+$k_h\in[0.5,4]$ to minimise mean fair CRPS on the \emph{validation} set only, smoothing across adjacent
+horizons. The resulting factors are then frozen and applied to the test period (``Kronos (recalibrated)'').
+This preserves the median and hence the directional signal.
+
+\paragraph{Significance.} For each horizon we compute Diebold--Mariano (DM) statistics on per-origin loss
+differences with Newey--West variance (lag 1). Negative statistics favour the first model. Pooled tests use
+the cross-asset average loss per origin.
+
+\paragraph{Volatility.} The target is realised variance over the next day,
+$RV_t=\sum_{h=1}^{24} r_{t+h}^2$ with hourly log returns $r$. Kronos's forecast is the sample variance of
+the simulated 24h log return (raw and recalibrated). Competitors are the GARCH 24-step variance forecast,
+an EWMA with $\lambda=0.97$, and realised variance over the past 24 hours and 7 days. We report the QLIKE
+loss $RV/f - \log(RV/f) - 1$, the $R^2$ of the Mincer--Zarnowitz regression $\log RV = a + b\log f$
+\citep{mincer1969evaluation}, Spearman correlation, and an encompassing regression of $\log RV$ on both
+$\log f_{\text{GARCH}}$ and $\log f_{\text{Kronos}}$.
+
+\paragraph{Strategies and costs.} Positions are opened at the 00:00 open after each origin and held for
+24 hours. \emph{Kronos directional}: long if the share of paths ending above the last close is at least
+60\%, short if at most 40\%, otherwise flat (threshold fixed in advance). \emph{Momentum}: sign of the
+previous 24h return. \emph{Volatility targeting}: long with weight $\min(2,\sigma^*/\hat\sigma_t)$ where
+$\hat\sigma_t$ is the forecast daily volatility (recalibrated Kronos, GARCH or 7-day realised) and
+$\sigma^*=\TargetVol$ is the median daily realised volatility in validation \citep{moreira2017volatility}.
+Every change in exposure pays 5~bp taker fee plus 1~bp slippage; longs pay and shorts receive the realised
+funding of the perpetual contract over the holding period. We report results per asset and for an
+equal-weighted portfolio of the three assets. Sharpe ratios are annualised with 365 periods and deflated
+\citep{bailey2014deflated} for the \NTrials{} strategy--asset combinations evaluated.
+
+\section{Results}\label{sec:results}
+
+\subsection{Selection on the validation period}
+
+Table~\ref{tab:val} reports the validation scores. The default Kronos setting ($T=1$, top-$p=0.9$) was
+best; sampling with a flatter distribution (top-$p=1$) or a higher temperature ($T=1.3$) \emph{worsened}
+the CRPS even though both widen the predictive distribution. Extra sampling randomness adds dispersion to
+the location of the paths rather than correcting their scale, an early hint of the location problem
+documented below. The default setting was therefore used on the test period.
+
+\begin{table}[h]\centering\small
+\caption{Validation period (51 origins $\times$ 3 assets): mean fair CRPS over all horizons, in bp.}
+\label{tab:val}\input{tab_val.tex}
+\end{table}
+
+\subsection{Distributional accuracy and calibration}
+
+Table~\ref{tab:crps} and Figure~\ref{fig:crps} summarise out-of-sample accuracy. Both baselines dominate
+Kronos at every horizon. At $h=24$ the CRPS of raw Kronos is \CrpsKronos{}~bp against \CrpsGarch{}~bp for
+GARCH and \CrpsRw{}~bp for the bootstrap random walk, a gap of roughly 50\%. The recalibrated version
+improves only marginally (\CrpsKronosCal{}~bp). The Diebold--Mariano statistic for recalibrated Kronos
+against GARCH at $h=24$ is \DmCalGarch{} ($p$ \DmCalGarchP{}), and the differences are significant for each
+asset individually (Table~\ref{tab:dm}).
+
+\begin{table}[t]\centering\small
+\caption{Out-of-sample fair CRPS (bp of log return, lower is better) and empirical coverage of the central
+80\% interval (nominal 80\%), pooled over BTC, ETH and SOL (\NTotal{} forecasts per horizon).
+Best CRPS in bold.}\label{tab:crps}\input{tab_crps.tex}
+\end{table}
+
+\begin{table}[t]\centering\small
+\caption{Diebold--Mariano statistics at $h=24$ ($p$-values in parentheses). Positive values mean the first
+model has the higher (worse) loss.}\label{tab:dm}\input{tab_dm.tex}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=.49\linewidth]{figures/fig_crps.png}\hfill
+\includegraphics[width=.49\linewidth]{figures/fig_coverage.png}
+\caption{Left: CRPS by horizon. Right: empirical coverage of central 80\% intervals; the dashed line is the
+nominal level. Raw Kronos intervals become increasingly overconfident with the horizon.}\label{fig:crps}
+\end{figure}
+
+Raw Kronos is strongly overconfident. Its nominal 80\% interval contains the outcome only \CovKronos{} of
+the time at $h=24$, and coverage decays steadily with the horizon. The PIT histograms
+(Figure~\ref{fig:pit}) are U-shaped: outcomes fall in the tails of the forecast distribution far too
+often. The validation-estimated scale factors ($k_1=\KOne$, $k_{24}=\KTwentyFour$) raise coverage to
+\CovKronosCal{}, but at the price of much wider intervals, which is why the CRPS barely moves.
+
+\begin{figure}[t]\centering
+\includegraphics[width=.9\linewidth]{figures/fig_pit.png}
+\caption{PIT histograms at $h=24$. A calibrated forecast gives a flat histogram (dashed line).}\label{fig:pit}
+\end{figure}
+
+\paragraph{Point forecasts and direction.} The median of the Kronos paths is a worse point forecast than
+assuming no change: the mean absolute error at $h=24$ is \MaeKronos{}~bp versus \MaeNaive{}~bp (DM
+\DmMaeNaive{}, $p$ \DmMaeNaiveP{}). The sign of the median is correct \HitKronos{} of the time (95\%
+Wilson interval \HitKronosLo{}--\HitKronosHi{}), statistically indistinguishable from a coin flip and
+no better than 24h momentum (\HitMomentum{}) or the unconditional frequency of up days (\HitUp{}).
+
+\subsection{Where does the error come from? (exploratory)}
+
+The following analysis was \emph{not} pre-registered and should be read as exploratory. The results above
+suggest that the problem is the \emph{location} of the forecast rather than its \emph{scale}: the median
+has larger errors than a zero forecast, and the CRPS-optimal recalibration has to inflate the forecast
+variance by a factor of \VarInflation{} relative to realised variance in order to cover these errors. To
+separate the two, we recentre every Kronos path set at zero drift (subtracting the per-horizon median),
+re-estimate the scale factor on the validation period only ($k_h\in[\KCentredMin,\KCentredMax]$), and
+re-evaluate on the test period (Table~\ref{tab:explore}).
+
+\begin{table}[h]\centering\small
+\caption{Exploratory: Kronos paths recentred at zero drift and rescaled on validation, compared with
+GARCH on the test period (CRPS in bp).}\label{tab:explore}\input{tab_explore.tex}
+\end{table}
+
+Removing Kronos's drift cuts the 24h CRPS from \CrpsKronosCal{} to \CrpsCentred{}~bp, close to GARCH. At
+6 and 12 hours the recentred forecast is statistically indistinguishable from GARCH ($p=\DmCentredSixP{}$
+and $p=\DmCentredTwelveP{}$). In other words, the \emph{shape and dispersion} of Kronos's paths carry
+roughly as much information as a well-specified GARCH model, but the model systematically injects a
+directional drift that is not present in the data and that dominates its forecast error.
+
+\subsection{Volatility}
+
+Table~\ref{tab:vol} and Figure~\ref{fig:vol} evaluate the 24h variance forecasts against realised
+variance. On its own, Kronos is the weakest forecaster: its raw variance has the worst QLIKE (\QlKronos{})
+and a Mincer--Zarnowitz $R^2$ of \RsqKronos{}, against \RsqGarch{} for GARCH and \RsqHistWeek{} for the
+simple 7-day realised variance, which has the lowest QLIKE (\QlHistWeek{}). The DM test on QLIKE rejects
+equal accuracy with GARCH (statistic \VolDm{}, $p$ \VolDmP{}).
+
+Kronos is nevertheless not useless. In the encompassing regression of $\log RV$ on both forecasts, the
+Kronos coefficient is small (\EncBetaKronos{}, against \EncBetaGarch{} for GARCH) but significantly
+positive (pooled $t=\EncTKronos{}$, and $t>2$ for each asset separately; these $t$-statistics use
+OLS standard errors and should be read with caution). Kronos therefore contains a modest amount of
+information about future volatility that GARCH does not capture, consistent with its use of the full
+OHLCV candle rather than close-to-close returns only.
+
+\begin{table}[t]\centering\small
+\caption{24h variance forecasts against realised variance, pooled over assets. QLIKE: lower is better.
+MZ $R^2$: Mincer--Zarnowitz regression of $\log RV$ on $\log f$. Mean ratio: average forecast divided by
+average realised variance (1 = unbiased).}\label{tab:vol}\input{tab_vol.tex}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=.75\linewidth]{figures/fig_vol.png}
+\caption{Forecast versus realised 24h variance (logs). Points on the dashed line are perfect forecasts.}\label{fig:vol}
+\end{figure}
+
+\subsection{Economic value}
+
+The test period was a bear market for all three assets (equal-weighted buy \& hold: \RetBuyHold{}).
+Table~\ref{tab:strat} and Figure~\ref{fig:equity} report net performance. The Kronos directional strategy
+has the worst outcome of all rules (\RetKronosDir{}, Sharpe \SrKronosDir{}). This is consistent with its
+coin-flip hit rate combined with full exposure and trading costs. Volatility targeting with recalibrated
+Kronos lost less than buy \& hold (\RetVoltargetKronos{}, Sharpe \SrVoltargetKronos{}), and somewhat less
+than volatility targeting with GARCH (\RetVoltargetGarch{}). This ordering is in line with the encompassing
+result, but none of the differences is economically or statistically convincing. After deflating for the
+\NTrials{} strategy--asset combinations, no strategy comes close to significance (the highest deflated
+Sharpe ratio is \DsrMomentum{}, for momentum; 0.95 would be required). Per-asset Sharpe ratios are in
+Table~\ref{tab:stratasset}.
+
+\begin{table}[t]\centering\small
+\caption{Strategies on the equal-weighted BTC/ETH/SOL portfolio, net of fees, slippage and funding.
+DSR: deflated Sharpe ratio (probability that the true Sharpe ratio exceeds the expected maximum of
+\NTrials{} unskilled trials).}\label{tab:strat}\input{tab_strat.tex}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Annualised Sharpe ratio by asset.}\label{tab:stratasset}\input{tab_strat_asset.tex}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=.8\linewidth]{figures/fig_equity.png}
+\caption{Cumulative net value of the strategies on the equal-weighted portfolio during the test period.}\label{fig:equity}
+\end{figure}
+
+\section{Discussion}
+
+\paragraph{Why does a model pre-trained on billions of candles lose to GARCH?} Two observations stand
+out. First, at an hourly frequency and a daily horizon, liquid cryptocurrency returns are close to
+unpredictable in direction, so any systematic drift in the forecast is pure error. Kronos's autoregressive
+generation appears to extrapolate recent price patterns into a drift, which is costly in exactly this
+setting. Second, the model's dispersion is too narrow, especially at longer horizons, so its intervals do
+not reflect this lack of predictability. Both problems are invisible in aggregate point-error benchmarks
+but are exposed immediately by proper scoring rules and calibration diagnostics.
+
+\paragraph{What is useful.} Once the drift is removed and the scale recalibrated, Kronos's distributions
+are competitive with GARCH at intraday horizons, and its volatility forecast adds significant incremental
+information. A practical use is therefore as a \emph{complement} to volatility models, for example as an
+additional regressor in a combined forecast, rather than as a directional signal.
+
+\paragraph{Practical lessons.} The results illustrate how easily forecasting models are oversold. A short
+backtest of the same directional rule on a falling market can look acceptable, because being short during
+a decline is rewarded regardless of skill. A pre-registered split, proper scores, simple baselines and a
+correction for multiple testing change the conclusion completely.
+
+\section{Limitations}
+
+The study covers three assets, one frequency, one horizon and about ten months of test data. All three
+assets were in a downtrend during the test period, so results may differ in other regimes. We evaluate
+only Kronos-small with 30 sample paths per origin; the larger Kronos-base model, longer contexts or
+fine-tuning on cryptocurrency data might behave differently and are natural next steps. The cost model is
+simplified (fixed fees and slippage, no market impact), although this only matters for strategies that
+show no gross edge to begin with. The exploratory drift-removal analysis was designed after observing the
+main results and must be confirmed on new data. Finally, a single author designed, ran and interpreted the
+experiment; to mitigate this, all code, raw forecast samples and configuration files are public.
+
+\section{Conclusion}
+
+On \NTotal{} out-of-sample daily forecasts for BTC, ETH and SOL, the financial foundation model Kronos does
+not provide better predictive distributions than a GARCH(1,1) model or a bootstrap random walk. Its
+directional accuracy is indistinguishable from chance, its intervals are strongly overconfident, and
+trading strategies built on it do not survive realistic costs and multiple-testing corrections. Its
+weakness, however, is concentrated in a spurious drift: with the drift removed and the scale recalibrated
+on held-out data, its distributions approach GARCH, and its volatility forecasts contain incremental
+information. Financial foundation models should therefore be evaluated, and used, as probabilistic and
+volatility tools with careful calibration, not as price predictors.
+
+\paragraph{Reproducibility.} Code, raw forecast samples, results and a live dashboard running an ongoing
+forward test with the same protocol are available at
+\url{https://github.com/LorenzoDoga/kronos-dashboard}.
+
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

@@ -126,7 +126,7 @@ def summarize(res: pd.DataFrame, horizon: int, threshold: float, fee: float) -> 
     rows.append({"time": "end", "price": float(last_step["actual"].iloc[-1]), "prob_up": None})
     acc = replay(rows, threshold, fee)
     st = acc.stats(rows[-1]["price"])
-    opens = [t.action for t in acc.trades if t.action.startswith("open")]
+    opens = [t.action for t in acc.trades]
     strategy = {
         "trades": st["closed_trades"],
         "long": sum("long" in a for a in opens),

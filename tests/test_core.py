@@ -86,7 +86,7 @@ def test_paper_flip_long_to_short():
     acc = PaperAccount(start_cash=1000, cash=1000, fee=0.0)
     acc.decide("t0", 100.0, 0.9)
     acc.decide("t1", 120.0, 0.1)
-    assert [t.action for t in acc.trades] == ["open long", "close long", "open short"]
+    assert [t.action for t in acc.trades] == ["long 1.00", "short 1.00"]
     assert np.isclose(acc.equity(108.0), 1200 * 1.1)
 
 
@@ -103,3 +103,20 @@ def test_replay_marks_final_price():
     acc = replay([{"time": "a", "price": 100.0, "prob_up": 0.9},
                   {"time": "b", "price": 80.0, "prob_up": None}], fee=0.0)
     assert np.isclose(acc.equity_curve[-1][1], 8000.0)
+
+
+def test_paper_fractional_rebalance_charges_only_delta():
+    acc = PaperAccount(start_cash=1000, cash=1000, fee=0.01)
+    acc.rebalance("t0", 100.0, 0.5)
+    assert np.isclose(acc.cash, 1000 - 5)            # 1% su 0.5 × 1000
+    assert np.isclose(acc.equity(120.0), 995 * 1.1)  # mezzo esposto: +10%
+    acc.rebalance("t1", 120.0, 0.6)
+    assert np.isclose(acc.cash, 995 * 1.1 * (1 - 0.001))
+    assert len(acc.trades) == 2
+
+
+def test_targets():
+    from kronosdash.paper import target_direction, target_voltarget
+    assert target_direction(0.65) == 1 and target_direction(0.35) == -1 and target_direction(0.5) == 0
+    assert np.isclose(target_voltarget(0.02 ** 2, 0.01), 0.5)
+    assert target_voltarget(1e-8, 0.01) == 2.0

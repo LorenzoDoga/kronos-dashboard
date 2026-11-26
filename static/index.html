@@ -6,38 +6,45 @@
 <title>Kronos Dashboard</title>
 <style>
   :root {
-    --bg: #060a0f; --panel: #0a1118; --panel2: #0d161f; --line: #15232e; --line2: #1d3240;
+    --bg: #060a0f; --panel: #0a1118; --line: #15232e; --line2: #1d3240;
     --text: #c8d5de; --dim: #5f7482; --faint: #34495a;
     --teal: #2fe3cb; --teal-d: #11796d; --up: #23c49b; --down: #ff4d6d; --amber: #f0b44c;
+    --blue: #5b9bff; --orange: #ff8a3d; --violet: #a98bff;
     --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 12px/1.45 var(--mono); }
+  a { color: var(--teal); }
   .wrap { max-width: 1440px; margin: 0 auto; padding: 14px 16px 24px; }
   .frame { border: 1px solid var(--line2); border-radius: 12px; overflow: hidden;
            background: radial-gradient(1200px 500px at 70% 30%, #0b1d22 0%, var(--bg) 60%); }
 
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--line);
-           flex-wrap: wrap; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .dots { display: flex; gap: 5px; } .dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
-  .brand { color: var(--teal); font-weight: 700; letter-spacing: .14em; }
-  .brand b { color: var(--text); font-weight: 700; }
+  .brand { color: var(--teal); font-weight: 700; letter-spacing: .14em; } .brand b { color: var(--text); }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { font: inherit; color: var(--dim); background: transparent; border: 1px solid var(--line2);
+                 border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+  .tabs button.on { color: #041014; background: var(--teal); border-color: var(--teal); font-weight: 700; }
   .tag { color: var(--dim); } .sep { color: var(--faint); }
   .live { color: var(--up); } .live::before { content: "●"; margin-right: 5px; animation: blink 1.6s infinite; }
+  .live.off { color: var(--down); }
   @keyframes blink { 50% { opacity: .25; } }
   .spacer { flex: 1; }
-  .price { font-size: 13px; } .price b { color: #fff; font-size: 15px; }
+  .price b { color: #fff; font-size: 15px; }
 
   .chart-wrap { position: relative; height: 440px; border-bottom: 1px solid var(--line); }
   #chart { width: 100%; height: 100%; display: block; cursor: crosshair; }
-  .card { position: absolute; top: 14px; left: 14px; width: 230px; background: rgba(8,14,20,.82);
+  .card { position: absolute; top: 14px; left: 14px; width: 268px; background: rgba(8,14,20,.84);
           border: 1px solid var(--line2); border-radius: 6px; padding: 9px 11px; backdrop-filter: blur(4px); }
   .card h4 { margin: 0 0 6px; font-size: 11px; display: flex; justify-content: space-between; color: #fff; }
   .card h4 span { color: var(--up); font-weight: 400; }
-  .kv { display: flex; justify-content: space-between; color: var(--dim); }
-  .kv b { color: var(--text); font-weight: 500; }
+  .kv { display: flex; justify-content: space-between; color: var(--dim); gap: 8px; }
+  .kv b { color: var(--text); font-weight: 500; text-align: right; white-space: nowrap; }
   .badge { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); border: 1px solid var(--teal-d);
            color: var(--teal); background: rgba(5,30,30,.7); padding: 3px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; }
+  .legend { position: absolute; bottom: 30px; left: 14px; color: var(--dim); font-size: 10px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 4px; }
   #tip { position: absolute; pointer-events: none; background: rgba(6,12,18,.94); border: 1px solid var(--line2);
          padding: 6px 8px; border-radius: 4px; display: none; white-space: pre; font-size: 11px; z-index: 5; }
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; color: var(--teal);
@@ -47,19 +54,19 @@
   .p { background: var(--panel); padding: 10px 12px; min-width: 0; }
   .p h3 { margin: 0 0 8px; font-size: 10px; letter-spacing: .16em; color: var(--dim); font-weight: 600;
           display: flex; justify-content: space-between; gap: 8px; }
-  .p h3 span { letter-spacing: .04em; font-weight: 400; color: var(--faint); }
-  .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c5 { grid-column: span 5; }
-  .c6 { grid-column: span 6; } .c7 { grid-column: span 7; } .c8 { grid-column: span 8; }
-  @media (max-width: 1100px) { .c3, .c4, .c5 { grid-column: span 6; } .c7, .c8 { grid-column: span 12; } }
+  .p h3 span { letter-spacing: .04em; font-weight: 400; color: var(--faint); text-align: right; }
+  .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c5 { grid-column: span 5; } .c6 { grid-column: span 6; }
+  .c7 { grid-column: span 7; } .c12 { grid-column: span 12; }
+  @media (max-width: 1100px) { .c3, .c4, .c5 { grid-column: span 6; } .c6, .c7 { grid-column: span 12; } }
   @media (max-width: 700px) { .grid > * { grid-column: span 12 !important; } .chart-wrap { height: 340px; }
-                              .card, .badge { display: none; } }
+                              .card, .badge, .legend { display: none; } .hide-sm { display: none; } }
 
-  .big { font-size: 22px; color: #fff; } .big small { font-size: 12px; color: var(--dim); }
-  .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
-  .up { color: var(--up); } .down { color: var(--down); } .amber { color: var(--amber); } .muted { color: var(--dim); }
-  .bar { height: 6px; background: var(--line2); border-radius: 3px; overflow: hidden; margin: 6px 0 2px; position: relative; }
-  .bar i { position: absolute; top: 0; bottom: 0; left: 0; background: linear-gradient(90deg, var(--down), var(--amber) 50%, var(--up)); }
-  .bar em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; }
+  .big { font-size: 22px; color: #fff; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; }
+  .up { color: var(--up); } .down { color: var(--down); } .muted { color: var(--dim); } .amber { color: var(--amber); }
+  .bar { height: 6px; background: var(--line2); border-radius: 3px; position: relative; margin: 6px 0 2px; }
+  .bar i { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, var(--down), var(--amber) 50%, var(--up)); }
+  .bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
   canvas.mini { width: 100%; height: 110px; display: block; }
 
   table { width: 100%; border-collapse: collapse; }
@@ -67,13 +74,17 @@
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--dim); font-weight: 500; font-size: 10px; }
   .win { color: var(--up); } .lose { color: var(--down); }
+  .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 
-  .log { height: 190px; overflow: auto; color: #8fa3b0; font-size: 11px; }
+  .vbar { display: grid; grid-template-columns: 136px 1fr 56px; gap: 8px; align-items: center; margin: 5px 0; }
+  .vbar .t { height: 8px; background: var(--line2); border-radius: 2px; position: relative; }
+  .vbar .t i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+  .log { height: 170px; overflow: auto; color: #8fa3b0; font-size: 11px; }
   .log div::before { content: "› "; color: var(--teal-d); }
   .verdict { margin-top: 8px; padding: 7px 9px; border-left: 2px solid var(--amber); background: #15120a; color: #d9c79e; }
+  .note { color: var(--dim); font-size: 11px; margin-top: 6px; }
 
-  footer { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 8px 14px; color: var(--dim);
-           border-top: 1px solid var(--line); }
+  footer { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 8px 14px; color: var(--dim); border-top: 1px solid var(--line); }
   .paper { border: 1px solid var(--amber); color: var(--amber); padding: 1px 7px; border-radius: 3px; font-weight: 700; }
 </style>
 </head>
@@ -82,9 +93,8 @@
   <header>
     <div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
     <div class="brand">KRONOS <b>FORECAST</b></div>
-    <div class="tag" id="h-sym">—</div><span class="sep">·</span>
-    <div class="tag" id="h-int">—</div><span class="sep">·</span>
-    <div class="tag">Binance</div><span class="sep">·</span>
+    <div class="tabs" id="tabs"></div>
+    <span class="sep">·</span><div class="tag">1h · Binance</div><span class="sep">·</span>
     <div class="live" id="h-live">live</div>
     <div class="spacer"></div>
     <div class="price">ultimo <b id="h-last">—</b></div>
@@ -96,79 +106,73 @@
       <h4 id="m-name">Kronos <span>caricato</span></h4>
       <div class="kv"><span>sorgente</span><b id="m-repo">—</b></div>
       <div class="kv"><span>parametri</span><b id="m-params">—</b></div>
-      <div class="kv"><span>pre-training</span><b>~12 mld candele</b></div>
-      <div class="kv"><span>contesto</span><b id="m-ctx">—</b></div>
-      <div class="kv"><span>orizzonte</span><b id="m-hor">—</b></div>
+      <div class="kv"><span>contesto/orizz.</span><b id="m-ctx">—</b></div>
       <div class="kv"><span>scenari</span><b id="m-samp">—</b></div>
+      <div class="kv"><span>campionamento</span><b id="m-samp2">—</b></div>
+      <div class="kv"><span>intervalli</span><b id="m-cal">—</b></div>
       <div class="kv"><span>device</span><b id="m-dev">—</b></div>
     </div>
     <div class="badge" id="badge">◆ in attesa del primo aggiornamento</div>
+    <div class="legend">
+      <span><i style="background:var(--teal)"></i>mediana</span>
+      <span><i style="background:rgba(47,227,203,.35);height:8px"></i>p10–p90 calibrato</span>
+      <span><i style="border-top:1px dashed var(--amber);height:0"></i>p10–p90 grezzo</span>
+    </div>
     <div id="tip"></div>
     <div class="overlay" id="overlay">CARICAMENTO MODELLO…</div>
   </div>
 
   <div class="grid">
     <section class="p c4">
-      <h3>PROSSIME 24 · MEDIANA <span id="n-target">—</span></h3>
-      <div class="row">
-        <div class="big" id="n-p50">—</div>
-        <div id="n-chg">—</div>
-      </div>
+      <h3>PROSSIME 24H · MEDIANA <span id="n-target">—</span></h3>
+      <div class="row"><div class="big" id="n-p50">—</div><div id="n-chg">—</div></div>
       <div class="row muted" style="margin-top:4px">
-        <div>p10 <b id="n-p10" class="down">—</b></div><div>p90 <b id="n-p90" class="up">—</b></div>
-        <div>spread <b id="n-spread">—</b></div>
+        <div>p10 <b id="n-p10" class="down">—</b></div><div>p90 <b id="n-p90" class="up">—</b></div><div>ampiezza <b id="n-spread">—</b></div>
       </div>
-      <div style="margin-top:10px" class="muted">probabilità rialzo (quota di scenari sopra l'ultimo close)</div>
-      <div class="bar"><i id="n-bar"></i><em id="n-mark"></em></div>
+      <div style="margin-top:10px" class="muted">P(rialzo): quota di scenari sopra l'ultimo close</div>
+      <div class="bar"><i></i><em id="n-mark"></em></div>
       <div class="row"><div class="big" id="n-prob" style="font-size:18px">—</div><div id="n-signal" class="muted">—</div></div>
     </section>
 
     <section class="p c4">
-      <h3>SCENARI A +24 <span id="s-n">—</span></h3>
+      <h3>SCENARI A +24H <span id="s-n">—</span></h3>
       <canvas class="mini" id="hist"></canvas>
     </section>
 
     <section class="p c4">
-      <h3>VERIFICA LIVE <span>previsioni passate vs realtà</span></h3>
-      <div class="row">
-        <div>hit-rate <b class="big" id="v-hit" style="font-size:18px">—</b></div>
-        <div>copertura p10–p90 <b id="v-cov">—</b></div>
-      </div>
-      <div class="muted" id="v-n" style="margin:2px 0 6px">—</div>
-      <table><thead><tr><th>origine</th><th>prev.</th><th>reale</th><th></th></tr></thead><tbody id="v-rows"></tbody></table>
-    </section>
-
-    <section class="p c5">
-      <h3>PAPER TRADING LIVE <span id="pl-since">—</span></h3>
-      <div class="row">
-        <div class="big" id="pl-eq">—</div><div id="pl-ret">—</div>
-        <div>posizione <b id="pl-pos">—</b></div>
-      </div>
-      <div class="row muted" style="margin:3px 0 6px">
-        <div>trade chiusi <b id="pl-n">—</b></div><div>win <b id="pl-win">—</b></div>
-        <div>commissioni <b id="pl-fee">—</b></div><div>max DD <b id="pl-dd">—</b></div>
-      </div>
-      <canvas class="mini" id="pl-curve" style="height:80px"></canvas>
-      <table style="margin-top:6px"><thead><tr><th>quando</th><th>azione</th><th>prezzo</th><th>P(↑)</th></tr></thead><tbody id="pl-trades"></tbody></table>
+      <h3>VOLATILITÀ PREVISTA 24H <span>σ del rendimento giornaliero</span></h3>
+      <div id="vol"></div>
+      <div class="note" id="vol-note">—</div>
     </section>
 
     <section class="p c7">
-      <h3>BACKTEST STORICO <span id="b-period">—</span></h3>
+      <h3>FORWARD TEST LIVE · 4 STRATEGIE <span id="st-meta">—</span></h3>
       <table>
-        <thead><tr><th>passo</th><th>errore K</th><th>naive</th><th>direzione K</th><th>momentum</th><th>cop. 80% K</th><th>RW</th><th>CRPS K</th><th>RW</th></tr></thead>
-        <tbody id="b-rows"></tbody>
+        <thead><tr><th>strategia</th><th class="hide-sm">capitale</th><th>rendimento</th><th>posizione</th><th class="hide-sm">max DD</th><th class="hide-sm">commissioni</th></tr></thead>
+        <tbody id="st-rows"></tbody>
       </table>
-      <div class="row" style="margin-top:10px">
-        <div>strategia <b id="b-strat" class="big" style="font-size:18px">—</b></div>
-        <div>buy &amp; hold <b id="b-bh">—</b></div>
-        <div class="muted" id="b-meta">—</div>
-      </div>
-      <canvas class="mini" id="b-curve" style="height:90px;margin-top:6px"></canvas>
-      <div class="verdict" id="b-verdict">—</div>
+      <canvas class="mini" id="st-curve" style="height:100px;margin-top:8px"></canvas>
+      <div class="note" id="st-note">—</div>
     </section>
 
-    <section class="p c12" style="grid-column: span 12">
-      <h3>LOG <span id="l-next">—</span></h3>
+    <section class="p c5">
+      <h3>VERIFICA LIVE <span>previsioni passate vs realtà</span></h3>
+      <div class="row">
+        <div>direzione giusta <b class="big" id="v-hit" style="font-size:18px">—</b></div>
+        <div>copertura p10–p90 <b id="v-cov">—</b> <span class="muted">(ideale 80%)</span></div>
+      </div>
+      <div class="muted" id="v-n" style="margin:2px 0 6px">—</div>
+      <table><thead><tr><th>origine</th><th>mediana</th><th>reale</th><th>dir.</th><th>in p10–p90</th></tr></thead><tbody id="v-rows"></tbody></table>
+    </section>
+
+    <section class="p c12">
+      <h3>RICERCA OUT-OF-SAMPLE <span id="r-meta">—</span></h3>
+      <div id="research" class="grid" style="background:transparent;gap:18px"></div>
+      <div class="verdict" id="r-verdict">—</div>
+    </section>
+
+    <section class="p c12">
+      <h3>LOG <span>aggiornamento automatico a ogni candela oraria chiusa</span></h3>
       <div class="log" id="log"></div>
     </section>
   </div>
@@ -176,6 +180,7 @@
   <footer>
     <span class="paper">PAPER</span>
     <span>soldi finti · nessun ordine reale · non è un consiglio finanziario</span>
+    <a href="https://github.com/LorenzoDoga/kronos-dashboard" target="_blank" rel="noopener">codice e paper su GitHub</a>
     <div class="spacer"></div>
     <span id="f-upd">—</span>
   </footer>
@@ -185,13 +190,19 @@
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const C = { up: css('--up'), down: css('--down'), teal: css('--teal'), dim: css('--dim'), faint: css('--faint'),
-            line: css('--line'), text: css('--text'), amber: css('--amber') };
+            text: css('--text'), amber: css('--amber'), blue: css('--blue'), orange: css('--orange'), violet: css('--violet') };
+const STRAT_COL = { kronos_dir: C.teal, voltarget_kronos: C.blue, voltarget_garch: C.orange, buy_hold: '#8a9aa6' };
+const VOL_COL = { kronos_centered: '#7fe7ff', kronos_cal: C.blue, kronos_raw: C.teal, garch: C.orange, ewma: C.violet, hist24: '#8a9aa6' };
+const VOL_LAB = { kronos_centered: 'Kronos ricentrato', kronos_cal: 'Kronos calibrato', kronos_raw: 'Kronos grezzo', garch: 'GARCH(1,1)-t', ewma: 'EWMA', hist24: 'Ultime 24h' };
 const fmt = (v, d = 2) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (v, d = 1) => v == null || isNaN(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, d)}%`;
-const ratio = (v, d = 0) => v == null ? '—' : `${fmt(v * 100, d)}%`;
+const ratio = (v, d = 0) => v == null || isNaN(v) ? '—' : `${fmt(v * 100, d)}%`;
 const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : 'muted';
-const short = t => { const d = new Date(t.replace(' ', 'T') + 'Z'); return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
+const pdig = v => v >= 10000 ? 0 : v >= 10 ? 2 : 3;
+const short = t => { const d = new Date(String(t).replace(' ', 'T') + 'Z'); return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const coin = s => s.replace(/USDT$/, '');
+const pv = p => p == null ? '—' : p < 0.001 ? '< 0,001' : fmt(p, 3);
 
 function setupCanvas(cv) {
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -200,53 +211,43 @@ function setupCanvas(cv) {
   return { ctx, w: r.width, h: r.height };
 }
 
-let S = null, geom = null;
-const HIST_DEFAULT = 96;
-let HIST = HIST_DEFAULT;
+let S = null, geom = null, HIST = 96;
+let symbol = (() => { try { return localStorage.getItem('kd-symbol'); } catch { return null; } })();
 
-/* ------------------------------------------------------------------ grafico principale */
+/* ------------------------------------------------------------ grafico principale */
 function drawChart() {
-  if (!S || !S.candles) return;
-  HIST = window.innerWidth < 700 ? 48 : HIST_DEFAULT;
+  HIST = window.innerWidth < 700 ? 48 : 96;
   const { ctx, w, h } = setupCanvas($('chart'));
-  const cd = S.candles.slice(-HIST), f = S.forecast, H = f.p50.length, N = cd.length;
-  const padR = 74, padB = 24, padT = 50, plotW = w - padR, plotH = h - padB - padT;
-  const total = N + H + 2, step = plotW / total, x = i => (i + 0.5) * step;
-
+  const cd = S.candles.slice(-HIST), f = S.forecast, H = f.p50.length, N = cd.length, dg = pdig(f.last_close);
+  const padR = 78, padB = 24, padT = 50, plotW = w - padR, plotH = h - padB - padT;
+  const step = plotW / (N + H + 2), x = i => (i + 0.5) * step;
   let lo = Infinity, hi = -Infinity;
   cd.forEach(c => { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
-  f.p10.forEach(v => lo = Math.min(lo, v)); f.p90.forEach(v => hi = Math.max(hi, v));
+  f.p10.concat(f.raw_p10).forEach(v => lo = Math.min(lo, v)); f.p90.concat(f.raw_p90).forEach(v => hi = Math.max(hi, v));
   const m = (hi - lo) * 0.06; lo -= m; hi += m;
   const y = v => padT + (hi - v) / (hi - lo) * plotH;
-  geom = { x, y, step, N, H, padT, plotH, plotW, lo, hi };
+  geom = { step, N, H };
+  const xNow = x(N - 1), base = f.last_close, fx = i => x(N + i);
 
-  // area futura
-  const xNow = x(N - 1);
   const g = ctx.createLinearGradient(xNow, 0, plotW, 0);
   g.addColorStop(0, 'rgba(47,227,203,0.07)'); g.addColorStop(1, 'rgba(47,227,203,0.01)');
   ctx.fillStyle = g; ctx.fillRect(xNow, 0, plotW - xNow, h - padB);
 
-  // griglia + asse prezzi
   ctx.font = '10px ' + css('--mono'); ctx.textBaseline = 'middle';
-  const ticks = 7;
-  for (let i = 0; i <= ticks; i++) {
-    const v = lo + (hi - lo) * i / ticks, yy = y(v);
+  for (let i = 0; i <= 7; i++) {
+    const v = lo + (hi - lo) * i / 7, yy = y(v);
     ctx.strokeStyle = 'rgba(30,50,64,0.55)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke();
-    ctx.fillStyle = C.dim; ctx.fillText(fmt(v, 0), plotW + 8, yy);
+    ctx.fillStyle = C.dim; ctx.fillText(fmt(v, dg), plotW + 8, yy);
   }
-  // etichette tempo (una al giorno)
   ctx.textBaseline = 'alphabetic';
-  const allT = cd.map(c => c[0]).concat(f.timestamps);
-  allT.forEach((t, i) => {
-    if (t.endsWith('00:00:00')) {
+  cd.map(c => c[0]).concat(f.timestamps).forEach((t, i) => {
+    if (String(t).endsWith('00:00:00')) {
       ctx.strokeStyle = 'rgba(30,50,64,0.35)'; ctx.beginPath(); ctx.moveTo(x(i), padT - 10); ctx.lineTo(x(i), h - padB); ctx.stroke();
       ctx.fillStyle = C.faint; ctx.fillText(short(t).slice(0, 5), x(i) + 3, h - 8);
     }
   });
 
-  // ventaglio previsioni: parte dall'ultimo close
-  const fx = i => x(N + i), base = f.last_close;
   const band = (a, b, alpha) => {
     ctx.beginPath(); ctx.moveTo(xNow, y(base));
     a.forEach((v, i) => ctx.lineTo(fx(i), y(v)));
@@ -254,63 +255,53 @@ function drawChart() {
     ctx.closePath(); ctx.fillStyle = `rgba(47,227,203,${alpha})`; ctx.fill();
   };
   band(f.p90, f.p10, 0.10); band(f.p75, f.p25, 0.16);
-
-  // scenari singoli
   ctx.lineWidth = 1;
   f.paths.forEach(p => {
-    ctx.strokeStyle = p[p.length - 1] >= base ? 'rgba(35,196,155,0.22)' : 'rgba(255,77,109,0.20)';
+    ctx.strokeStyle = p[p.length - 1] >= base ? 'rgba(35,196,155,0.2)' : 'rgba(255,77,109,0.18)';
     ctx.beginPath(); ctx.moveTo(xNow, y(base)); p.forEach((v, i) => ctx.lineTo(fx(i), y(v))); ctx.stroke();
   });
-
-  // mediana con bagliore
+  ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(240,180,76,0.7)';
+  [f.raw_p10, f.raw_p90].forEach(s => { ctx.beginPath(); ctx.moveTo(xNow, y(base)); s.forEach((v, i) => ctx.lineTo(fx(i), y(v))); ctx.stroke(); });
+  ctx.setLineDash([]);
   ctx.save(); ctx.shadowColor = C.teal; ctx.shadowBlur = 10; ctx.strokeStyle = C.teal; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(xNow, y(base)); f.p50.forEach((v, i) => ctx.lineTo(fx(i), y(v))); ctx.stroke(); ctx.restore();
 
-  // candele
   const bw = Math.max(1, step * 0.62);
   cd.forEach((c, i) => {
     const [, o, hh, l, cl] = c, col = cl >= o ? C.up : C.down, xx = x(i);
-    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+    ctx.strokeStyle = col; ctx.fillStyle = col;
     ctx.beginPath(); ctx.moveTo(xx, y(hh)); ctx.lineTo(xx, y(l)); ctx.stroke();
-    const top = y(Math.max(o, cl)), hgt = Math.max(1, Math.abs(y(o) - y(cl)));
-    ctx.fillRect(xx - bw / 2, top, bw, hgt);
+    ctx.fillRect(xx - bw / 2, y(Math.max(o, cl)), bw, Math.max(1, Math.abs(y(o) - y(cl))));
   });
 
-  // linea "ora" e punto luminoso
   ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(47,227,203,0.55)';
   ctx.beginPath(); ctx.moveTo(xNow, padT - 18); ctx.lineTo(xNow, h - padB); ctx.stroke(); ctx.setLineDash([]);
-  const yNow = y(base);
-  const rg = ctx.createRadialGradient(xNow, yNow, 0, xNow, yNow, 26);
+  const yNow = y(base), rg = ctx.createRadialGradient(xNow, yNow, 0, xNow, yNow, 26);
   rg.addColorStop(0, 'rgba(47,227,203,0.85)'); rg.addColorStop(0.25, 'rgba(47,227,203,0.35)'); rg.addColorStop(1, 'rgba(47,227,203,0)');
   ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(xNow, yNow, 26, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#e9fffb'; ctx.beginPath(); ctx.arc(xNow, yNow, 3, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.teal; ctx.fillText('◆ ORA', xNow - 22, padT - 22);
 
-  // cartellini prezzo a destra
-  const tag = (v, col, txt) => {
-    const yy = y(v); ctx.fillStyle = col; ctx.fillRect(plotW + 2, yy - 8, padR - 4, 16);
+  const tag = (yy, col, txt) => {
+    ctx.fillStyle = col; ctx.fillRect(plotW + 2, yy - 8, padR - 4, 16);
     ctx.fillStyle = '#041014'; ctx.textBaseline = 'middle'; ctx.fillText(txt, plotW + 7, yy); ctx.textBaseline = 'alphabetic';
   };
-  // se i due cartellini si toccano, sposto quello della mediana
-  const yb = y(base), yp = y(f.p50[H - 1]);
-  tag(base, C.text, fmt(base, 0));
-  const shift = Math.abs(yb - yp) < 17 ? (yp >= yb ? 17 : -17) - (yp - yb) : 0;
-  tag(f.p50[H - 1] - shift * (hi - lo) / plotH, C.teal, fmt(f.p50[H - 1], 0));
-  ctx.setLineDash([2, 5]); ctx.strokeStyle = 'rgba(200,213,222,0.25)';
-  ctx.beginPath(); ctx.moveTo(xNow, y(base)); ctx.lineTo(plotW, y(base)); ctx.stroke(); ctx.setLineDash([]);
+  const yb = y(base); let yp = y(f.p50[H - 1]);
+  if (Math.abs(yp - yb) < 17) yp = yb + (yp >= yb ? 17 : -17);
+  tag(yb, C.text, fmt(base, dg)); tag(yp, C.teal, fmt(f.p50[H - 1], dg));
 }
 
 $('chart').addEventListener('mousemove', e => {
-  if (!geom || !S) return;
+  if (!geom || !S || !S.candles) return;
   const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-  const i = Math.floor(mx / geom.step), tip = $('tip');
+  const i = Math.floor(mx / geom.step), tip = $('tip'), dg = pdig(S.forecast.last_close);
   let txt = null;
   if (i >= 0 && i < geom.N) {
     const [t, o, h, l, c, v] = S.candles.slice(-HIST)[i];
-    txt = `${short(t)} UTC\nO ${fmt(o)}  H ${fmt(h)}\nL ${fmt(l)}  C ${fmt(c)}\nvol ${fmt(v, 1)}`;
+    txt = `${short(t)} UTC\nO ${fmt(o, dg)}  H ${fmt(h, dg)}\nL ${fmt(l, dg)}  C ${fmt(c, dg)}\nvol ${fmt(v, 1)}`;
   } else if (i >= geom.N && i < geom.N + geom.H) {
     const k = i - geom.N, f = S.forecast;
-    txt = `${short(f.timestamps[k])} UTC · +${k + 1}h\np90 ${fmt(f.p90[k])}\np50 ${fmt(f.p50[k])}\np10 ${fmt(f.p10[k])}`;
+    txt = `${short(f.timestamps[k])} UTC · +${k + 1}h\np90 ${fmt(f.p90[k], dg)}\np50 ${fmt(f.p50[k], dg)}\np10 ${fmt(f.p10[k], dg)}`;
   }
   if (!txt) { tip.style.display = 'none'; return; }
   tip.textContent = txt; tip.style.display = 'block';
@@ -318,131 +309,155 @@ $('chart').addEventListener('mousemove', e => {
 });
 $('chart').addEventListener('mouseleave', () => $('tip').style.display = 'none');
 
-/* ------------------------------------------------------------------ mini grafici */
+/* ------------------------------------------------------------ mini grafici */
 function drawHist() {
   const { ctx, w, h } = setupCanvas($('hist'));
-  const { counts, edges } = S.forecast.hist, base = S.forecast.last_close;
+  const { counts, edges } = S.forecast.hist, base = S.forecast.last_close, dg = pdig(base);
   const max = Math.max(...counts), bw = w / counts.length, lo = edges[0], hi = edges[edges.length - 1];
   counts.forEach((c, i) => {
     const mid = (edges[i] + edges[i + 1]) / 2, bh = (c / max) * (h - 22);
     ctx.fillStyle = mid >= base ? 'rgba(35,196,155,0.75)' : 'rgba(255,77,109,0.7)';
     ctx.fillRect(i * bw + 1, h - 14 - bh, bw - 2, bh);
   });
+  ctx.font = '10px ' + css('--mono');
   if (base >= lo && base <= hi) {
     const xb = (base - lo) / (hi - lo) * w;
     ctx.strokeStyle = '#fff'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(xb, 0); ctx.lineTo(xb, h - 14); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = C.text; ctx.font = '10px ' + css('--mono'); ctx.fillText('ultimo', Math.min(xb + 3, w - 40), 10);
+    ctx.fillStyle = C.text; ctx.fillText('ultimo', Math.min(xb + 3, w - 40), 10);
   }
-  ctx.fillStyle = C.dim; ctx.font = '10px ' + css('--mono');
-  ctx.fillText(fmt(lo, 0), 0, h - 2); const t = fmt(hi, 0); ctx.fillText(t, w - ctx.measureText(t).width, h - 2);
+  ctx.fillStyle = C.dim; ctx.fillText(fmt(lo, dg), 0, h - 2);
+  const t = fmt(hi, dg); ctx.fillText(t, w - ctx.measureText(t).width, h - 2);
 }
 
-function drawCurve(cv, series, opts = {}) {
+function drawCurves(cv, series, opts = {}) {
   const { ctx, w, h } = setupCanvas(cv);
   const all = series.flatMap(s => s.pts.map(p => p[1]));
-  if (all.length < 2) { ctx.fillStyle = C.dim; ctx.font = '11px ' + css('--mono'); ctx.fillText(opts.empty || 'dati insufficienti', 4, h / 2); return; }
+  ctx.font = '11px ' + css('--mono');
+  if (series.every(s => s.pts.length < 2)) { ctx.fillStyle = C.dim; ctx.fillText(opts.empty || 'dati insufficienti', 4, h / 2); return; }
   let lo = Math.min(...all, opts.ref ?? Infinity), hi = Math.max(...all, opts.ref ?? -Infinity);
   const m = (hi - lo) * 0.1 || 1; lo -= m; hi += m;
   const n = Math.max(...series.map(s => s.pts.length));
-  const X = i => i / (n - 1) * (w - 2) + 1, Y = v => (hi - v) / (hi - lo) * (h - 4) + 2;
+  const X = i => i / Math.max(1, n - 1) * (w - 2) + 1, Y = v => (hi - v) / (hi - lo) * (h - 4) + 2;
   if (opts.ref != null) { ctx.strokeStyle = C.faint; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(0, Y(opts.ref)); ctx.lineTo(w, Y(opts.ref)); ctx.stroke(); ctx.setLineDash([]); }
   series.forEach(s => {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.5; ctx.beginPath();
-    s.pts.forEach((p, i) => i ? ctx.lineTo(X(i), Y(p[1])) : ctx.moveTo(X(i), Y(p[1]))); ctx.stroke();
+    const off = n - s.pts.length;
+    s.pts.forEach((p, i) => i ? ctx.lineTo(X(i + off), Y(p[1])) : ctx.moveTo(X(i + off), Y(p[1]))); ctx.stroke();
   });
-  ctx.font = '10px ' + css('--mono'); let lx = 4;
-  series.forEach(s => { if (!s.label) return; ctx.fillStyle = s.color; ctx.fillText('— ' + s.label, lx, 11); lx += ctx.measureText('— ' + s.label).width + 12; });
 }
 
-/* ------------------------------------------------------------------ pannelli */
+/* ------------------------------------------------------------ pannelli */
+function renderTabs() {
+  $('tabs').innerHTML = S.symbols.map(s => `<button class="${s === S.symbol ? 'on' : ''}" data-s="${esc(s)}">${esc(coin(s))}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+    symbol = b.dataset.s; try { localStorage.setItem('kd-symbol', symbol); } catch {}
+    poll();
+  });
+}
+
+function renderResearch(R) {
+  if (!R) {
+    $('research').innerHTML = '<div class="muted" style="grid-column:span 12">Esperimento non ancora eseguito: vedi README (kronosdash.experiment / kronosdash.analysis).</div>';
+    $('r-verdict').style.display = 'none'; return;
+  }
+  $('r-verdict').style.display = '';
+  const n = Object.values(R.n_origins).reduce((a, b) => a + b, 0);
+  $('r-meta').textContent = `${Object.keys(R.n_origins).map(coin).join(' · ')} · ${short(R.period[0]).slice(0, 5)}/${R.period[0].slice(0, 4)} → ${short(R.period[1]).slice(0, 5)}/${R.period[1].slice(0, 4)} · ${n} previsioni giornaliere mai viste in taratura`;
+  const lab = { kronos: 'Kronos', kronos_cal: 'Kronos calibrato', rw: 'Random walk', garch: 'GARCH(1,1)-t', ewma: 'EWMA', hist24: 'Ultime 24h', hist7d: 'Storica 7 giorni',
+                buy_hold: 'Buy & hold', momentum: 'Momentum', kronos_dir: 'Kronos direzionale', voltarget_kronos: 'Vol-target Kronos', voltarget_garch: 'Vol-target GARCH' };
+  const best = (obj, key, low = true) => Object.entries(obj).reduce((a, b) => (low ? b[1][key] < a[1][key] : b[1][key] > a[1][key]) ? b : a)[0];
+  const crps = Object.fromEntries(Object.entries(R.crps24).map(([k, v]) => [k, { v, c: R.cov80_24[k] }]));
+  const bC = best(crps, 'v');
+  const t1 = `<div class="c4"><table><thead><tr><th>distribuzione a +24h</th><th>CRPS (bp)</th><th>cop. 80%</th></tr></thead><tbody>` +
+    Object.entries(crps).map(([k, r]) => `<tr><td>${lab[k]}</td><td class="${k === bC ? 'win' : ''}">${fmt(r.v, 0)}</td><td>${ratio(r.c)}</td></tr>`).join('') +
+    `</tbody></table><div class="note">direzione a +24h: Kronos ${ratio(R.hit24.kronos, 1)} (IC 95% ${ratio(R.hit24.kronos_ci[0])}–${ratio(R.hit24.kronos_ci[1])}) · momentum ${ratio(R.hit24.momentum, 1)} · "sale sempre" ${ratio(R.hit24.up, 1)}</div></div>`;
+  const bV = best(R.vol, 'qlike');
+  const t2 = `<div class="c4"><table><thead><tr><th>volatilità 24h</th><th>QLIKE ↓</th><th>R² MZ ↑</th></tr></thead><tbody>` +
+    Object.entries(R.vol).map(([k, r]) => `<tr><td>${lab[k]}</td><td class="${k === bV ? 'win' : ''}">${fmt(r.qlike, 3)}</td><td>${fmt(r.mz_r2, 2)}</td></tr>`).join('') +
+    `</tbody></table><div class="note">Diebold-Mariano Kronos vs GARCH (QLIKE): stat ${fmt(R.vol_dm[0], 2)}, p ${pv(R.vol_dm[1]).startsWith('<') ? '' : '= '}${pv(R.vol_dm[1])}</div></div>`;
+  const bS = best(R.strategies, 'sharpe', false);
+  const t3 = `<div class="c4"><table><thead><tr><th>portafoglio BTC+ETH+SOL</th><th>rend.</th><th>Sharpe</th><th>DSR</th></tr></thead><tbody>` +
+    Object.entries(R.strategies).map(([k, r]) => `<tr><td>${lab[k]}</td><td class="${cls(r.total_return_pct)}">${pct(r.total_return_pct, 0)}</td><td class="${k === bS ? 'win' : ''}">${fmt(r.sharpe, 2)}</td><td>${fmt(r.dsr, 2)}</td></tr>`).join('') +
+    `</tbody></table><div class="note">al netto di commissioni, slippage e funding · DSR = Deflated Sharpe Ratio su ${R.n_trials} tentativi (&gt; 0,95 = significativo)</div></div>`;
+  $('research').innerHTML = t1 + t2 + t3;
+  const dmp = R.dm24.kronos_cal_vs_garch[1], dms = R.dm24.kronos_cal_vs_garch[0];
+  const sig = Object.entries(R.strategies).filter(([k, r]) => r.dsr > 0.95).map(([k]) => lab[k]);
+  $('r-verdict').textContent =
+    `Distribuzione: ${bC === 'garch' || bC === 'rw' ? `la migliore è ${lab[bC]}, non Kronos` : `la migliore è ${lab[bC]}`} (Diebold-Mariano Kronos calibrato vs GARCH: stat ${fmt(dms, 2)}, p ${pv(dmp).startsWith('<') ? '' : '= '}${pv(dmp)}). ` +
+    `Volatilità: la migliore è ${lab[bV]}. ` +
+    `Strategie: ${sig.length ? 'significative dopo la correzione per tentativi multipli: ' + sig.join(', ') : 'nessuna strategia è statisticamente significativa dopo la correzione per tentativi multipli'}.`;
+}
+
 function render() {
   const s = S;
   $('log').innerHTML = (s.log || []).slice().reverse().map(l => `<div>${esc(l)}</div>`).join('');
+  if (s.symbols) renderTabs();
+  renderResearch(s.research);
   if (s.status !== 'ok' || !s.forecast) {
-    $('overlay').style.display = 'grid';
-    $('overlay').textContent = s.status === 'error' ? 'ERRORE — vedi log' : 'CARICAMENTO MODELLO…';
-    return;
+    $('overlay').style.display = 'grid'; $('overlay').textContent = `CARICAMENTO ${coin(s.symbol || '')}…`; return;
   }
   $('overlay').style.display = 'none';
-  const f = s.forecast, m = s.model, H = f.p50.length, last = f.last_close;
+  const f = s.forecast, m = s.model, H = f.p50.length, last = f.last_close, dg = pdig(last);
 
-  $('h-sym').textContent = s.symbol; $('h-int').textContent = s.interval; $('h-last').textContent = fmt(last);
-  $('m-name').innerHTML = `${esc(m.name)} <span>caricato</span>`; $('m-repo').textContent = m.repo.split('/')[0];
-  $('m-params').textContent = `${m.params_m}M`; $('m-ctx').textContent = `${m.context} candele`;
-  $('m-hor').textContent = `${m.horizon} candele`; $('m-samp').textContent = m.samples; $('m-dev').textContent = m.device;
-  $('badge').textContent = `◆ previsione delle ore ${short(s.candles[s.candles.length - 1][0]).slice(-5)} UTC · ${m.samples} scenari`;
+  $('h-last').textContent = fmt(last, dg);
+  $('m-name').innerHTML = `${esc(m.name)} <span>caricato</span>`; $('m-repo').textContent = m.repo.replace('NeoQuasar/', 'NeoQuasar/ ').split(' ').pop();
+  $('m-params').textContent = `${m.params_m}M`; $('m-ctx').textContent = `${m.context} / ${m.horizon} candele`;
+  $('m-samp').textContent = m.samples; $('m-samp2').textContent = `T=${m.T} · top-p=${m.top_p}`;
+  $('m-cal').textContent = m.calibrated ? `calibrati (×${fmt(m.k24, 2)} a 24h)` : 'non calibrati';
+  $('m-dev').textContent = m.device;
+  $('badge').textContent = `◆ ${coin(s.symbol)} · previsione delle ${short(s.candles[s.candles.length - 1][0]).slice(-5)} UTC · ${m.samples} scenari`;
 
-  // prossime 24
   const p50 = f.p50[H - 1], chg = (p50 / last - 1) * 100;
   $('n-target').textContent = short(f.timestamps[H - 1]) + ' UTC';
-  $('n-p50').textContent = fmt(p50, 0);
-  $('n-chg').innerHTML = `<span class="${cls(chg)}">${pct(chg, 2)}</span>`;
-  $('n-p10').textContent = fmt(f.p10[H - 1], 0); $('n-p90').textContent = fmt(f.p90[H - 1], 0);
-  $('n-spread').textContent = pct((f.p90[H - 1] - f.p10[H - 1]) / last * 100, 2).replace('+', '');
-  $('n-bar').style.width = '100%'; $('n-mark').style.left = `calc(${f.prob_up * 100}% - 1px)`;
+  $('n-p50').textContent = fmt(p50, dg); $('n-chg').innerHTML = `<span class="${cls(chg)}">${pct(chg, 2)}</span>`;
+  $('n-p10').textContent = fmt(f.p10[H - 1], dg); $('n-p90').textContent = fmt(f.p90[H - 1], dg);
+  $('n-spread').textContent = fmt((f.p90[H - 1] - f.p10[H - 1]) / last * 100, 2) + '%';
+  $('n-mark').style.left = `calc(${f.prob_up * 100}% - 1px)`;
   $('n-prob').innerHTML = `<span class="${f.prob_up >= .5 ? 'up' : 'down'}">${ratio(f.prob_up)}</span>`;
-  const th = s.paper.threshold;
-  $('n-signal').textContent = f.prob_up >= .5 + th ? `segnale: LONG (≥ ${ratio(.5 + th)})`
-                            : f.prob_up <= .5 - th ? `segnale: SHORT (≤ ${ratio(.5 - th)})` : 'segnale: FLAT (zona neutra)';
-  $('s-n').textContent = `${m.samples} scenari`;
+  const th = s.strategies.threshold;
+  $('n-signal').textContent = f.prob_up >= .5 + th ? `segnale direzionale: LONG (≥ ${ratio(.5 + th)})`
+                            : f.prob_up <= .5 - th ? `segnale direzionale: SHORT (≤ ${ratio(.5 - th)})` : 'segnale direzionale: FLAT (zona neutra)';
+  $('s-n').textContent = `${m.samples} scenari calibrati`;
+
+  // volatilità
+  const vmax = Math.max(...Object.values(s.vol)) * 1.1;
+  $('vol').innerHTML = ['kronos_centered', 'kronos_cal', 'kronos_raw', 'garch', 'ewma', 'hist24'].filter(k => s.vol[k] != null).map(k => `<div class="vbar"><span>${VOL_LAB[k]}</span>
+     <div class="t"><i style="width:${s.vol[k] / vmax * 100}%;background:${VOL_COL[k]}"></i></div><b style="text-align:right">${fmt(s.vol[k] * 100, 2)}%</b></div>`).join('');
+  $('vol-note').textContent = `"Ultime 24h" è la volatilità realizzata, le altre sono previsioni per le prossime 24h. "Kronos calibrato" è gonfiato perché copre anche il trend inventato dal modello; "Kronos ricentrato" lo rimuove (variante migliore nel paper). Vol-target Kronos usa il calibrato, come pre-registrato.`;
+
+  // strategie
+  const st = s.strategies, acc = st.accounts;
+  const started = Object.values(acc).some(a => a.start);
+  $('st-meta').textContent = `${coin(s.symbol)} · 10.000 $ finti ciascuna · decisione alle 23:00 UTC`;
+  $('st-rows').innerHTML = Object.entries(st.names).map(([k, name]) => {
+    const a = acc[k].stats, p = a.position;
+    const pos = Math.abs(p) < 1e-9 ? '<span class="muted">flat</span>' : `<span class="${p > 0 ? 'up' : 'down'}">${p > 0 ? 'long' : 'short'} ${fmt(Math.abs(p), 2)}</span>`;
+    return `<tr><td><span class="sw" style="background:${STRAT_COL[k]}"></span>${name}</td><td class="hide-sm">${fmt(a.equity)} $</td>
+      <td class="${cls(a.return_pct)}">${pct(a.return_pct, 2)}</td><td>${pos}</td><td class="hide-sm">${pct(a.max_drawdown_pct, 1)}</td><td class="hide-sm">${fmt(a.fees_paid)} $</td></tr>`;
+  }).join('');
+  drawCurves($('st-curve'), Object.keys(st.names).map(k => ({ pts: acc[k].equity_curve, color: STRAT_COL[k] })),
+             { ref: 10000, empty: 'le curve partono dalla prima decisione delle 23:00 UTC' });
+  $('st-note').textContent = started
+    ? `Forward test: decisioni prese senza conoscere il futuro e registrate in state/. Prossima decisione: ${short(st.next_decision)} UTC.`
+    : `In attesa della prima decisione (${short(st.next_decision)} UTC). Stesso protocollo dell'esperimento: una decisione al giorno sulla candela delle 23:00.`;
 
   // verifica live
   const v = s.live_checks;
   $('v-hit').textContent = ratio(v.hit_rate); $('v-cov').textContent = ratio(v.coverage80);
   $('v-n').textContent = v.n ? `${v.n} previsioni verificate · ${v.pending} in attesa` : `nessuna previsione ancora verificabile · ${v.pending} in attesa (servono 24h)`;
-  $('v-rows').innerHTML = v.recent.map(r => `<tr><td>${short(r.origin)}</td><td>${fmt(r.p50, 0)}</td><td>${fmt(r.actual, 0)}</td>
-      <td class="${r.hit ? 'win' : 'lose'}">${r.hit ? '✓' : '✗'}</td></tr>`).join('');
-
-  // paper live
-  const ps = s.paper.stats, pos = { 1: ['LONG', 'up'], '-1': ['SHORT', 'down'], 0: ['FLAT', 'muted'] }[ps.position];
-  $('pl-since').textContent = s.paper.start ? `dal ${short(s.paper.start)} · capitale 10.000 $ finti` : '—';
-  $('pl-eq').textContent = fmt(ps.equity) + ' $';
-  $('pl-ret').innerHTML = `<span class="${cls(ps.return_pct)}">${pct(ps.return_pct, 2)}</span>`;
-  $('pl-pos').innerHTML = `<span class="${pos[1]}">${pos[0]}</span>${ps.entry_price ? ' @ ' + fmt(ps.entry_price, 0) : ''}`;
-  $('pl-n').textContent = ps.closed_trades; $('pl-win').textContent = ratio(ps.win_rate);
-  $('pl-fee').textContent = fmt(ps.fees_paid) + ' $'; $('pl-dd').textContent = pct(ps.max_drawdown_pct, 1);
-  drawCurve($('pl-curve'), [{ pts: s.paper.equity_curve, color: C.teal }], { ref: 10000, empty: 'la curva si costruisce un\'ora alla volta' });
-  $('pl-trades').innerHTML = s.paper.trades.length ? s.paper.trades.map(t => `<tr><td>${short(t.time)}</td>
-      <td class="${t.action.includes('long') ? 'up' : 'down'}">${esc(t.action)}</td><td>${fmt(t.price, 0)}</td><td>${ratio(t.prob_up)}</td></tr>`).join('')
-    : `<tr><td colspan="4" class="muted">nessun trade: il modello è in zona neutra o non è ancora ora di decidere</td></tr>`;
-
-  // backtest
-  const b = s.backtest;
-  if (b) {
-    const sm = b.summary, cfg = sm.config;
-    $('b-period').textContent = `${cfg.symbol} ${cfg.interval} · ${short(cfg.period[0]).slice(0, 5)} → ${short(cfg.period[1]).slice(0, 5)} · ${cfg.origins} finestre · ${cfg.model}`;
-    const better = (a, c, lowIsGood = true) => (lowIsGood ? a < c : a > c) ? 'win' : 'lose';
-    $('b-rows').innerHTML = Object.entries(sm.by_step).map(([k, r]) => `<tr><td>+${k}h</td>
-      <td class="${better(r.mape_kronos, r.mape_naive)}">${fmt(r.mape_kronos)}%</td><td>${fmt(r.mape_naive)}%</td>
-      <td class="${better(r.hit_kronos, r.hit_momentum, false)}">${ratio(r.hit_kronos, 1)}</td><td>${ratio(r.hit_momentum, 1)}</td>
-      <td class="${better(Math.abs(r.coverage80_kronos - .8), Math.abs(r.coverage80_rw - .8))}">${ratio(r.coverage80_kronos)}</td><td>${ratio(r.coverage80_rw)}</td>
-      <td class="${better(r.crps_kronos, r.crps_rw)}">${fmt(r.crps_kronos, 3)}</td><td>${fmt(r.crps_rw, 3)}</td></tr>`).join('');
-    const st = sm.strategy;
-    $('b-strat').innerHTML = `<span class="${cls(st.return_pct)}">${pct(st.return_pct, 1)}</span>`;
-    $('b-bh').innerHTML = `<span class="${cls(st.buy_and_hold_pct)}">${pct(st.buy_and_hold_pct, 1)}</span>`;
-    $('b-meta').textContent = `${st.trades} trade chiusi · win ${ratio(st.win_rate)} · commissioni ${fmt(st.fees_paid, 0)} $`;
-    if (b.replay) drawCurve($('b-curve'), [
-      { pts: b.replay.benchmark_curve, color: C.faint, label: 'buy & hold', width: 1 },
-      { pts: b.replay.equity_curve, color: C.teal, label: 'strategia Kronos' }], { ref: 10000 });
-    const s24 = sm.by_step[String(cfg.horizon)] || Object.values(sm.by_step).pop();
-    const beats = s24.mape_kronos < s24.mape_naive && s24.crps_kronos < s24.crps_rw && s24.hit_kronos > .5;
-    $('b-verdict').textContent = beats
-      ? `A +${cfg.horizon}h Kronos batte le baseline in questo periodo. Un periodo solo non basta: va confermato su altri mesi e altri asset.`
-      : `In questo periodo Kronos NON batte le baseline a +${cfg.horizon}h: errore più alto del "prezzo invariato", direzione ${ratio(s24.hit_kronos)} (sotto il 50%) e intervalli troppo stretti (copertura ${ratio(s24.coverage80_kronos)} invece dell'80%). La strategia ha perso meno del buy & hold solo perché è stata spesso short in un mercato in calo.`;
-  } else {
-    $('b-verdict').textContent = 'Nessun backtest trovato: esegui  python -m kronosdash.backtest';
-  }
+  $('v-rows').innerHTML = v.recent.map(r => `<tr><td>${short(r.origin)}</td><td>${fmt(r.p50, dg)}</td><td>${fmt(r.actual, dg)}</td>
+      <td class="${r.hit ? 'win' : 'lose'}">${r.hit ? '✓' : '✗'}</td><td class="${r.covered ? 'win' : 'lose'}">${r.covered ? '✓' : '✗'}</td></tr>`).join('');
 
   $('f-upd').textContent = `aggiornato ${new Date(s.updated_at).toLocaleTimeString('it-IT')} · prossimo ${new Date(s.next_update).toLocaleTimeString('it-IT')}`;
-  $('l-next').textContent = `aggiornamento automatico a ogni candela chiusa`;
   drawChart(); drawHist();
 }
 
 async function poll() {
   try {
-    const r = await fetch('/api/state', { cache: 'no-store' });
-    S = await r.json(); $('h-live').textContent = 'live'; render();
-  } catch (e) { $('h-live').textContent = 'offline'; }
+    const r = await fetch('/api/state' + (symbol ? '?symbol=' + encodeURIComponent(symbol) : ''), { cache: 'no-store' });
+    S = await r.json(); symbol = S.symbol;
+    $('h-live').textContent = 'live'; $('h-live').classList.remove('off'); render();
+  } catch (e) { $('h-live').textContent = 'offline'; $('h-live').classList.add('off'); }
 }
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => S && render(), 120); });
 poll(); setInterval(poll, 30000);

@@ -1,24 +1,41 @@
 # kronos-dashboard
 
-Previsioni probabilistiche di candele crypto con [Kronos](https://github.com/shiyu-coder/Kronos)
-(foundation model open source per serie OHLCV), una **dashboard live** con **paper trading**
-e, soprattutto, un **backtest onesto** che misura quanto ci prende davvero rispetto a baseline banali.
+[![tests](https://github.com/LorenzoDoga/kronos-dashboard/actions/workflows/tests.yml/badge.svg)](https://github.com/LorenzoDoga/kronos-dashboard/actions/workflows/tests.yml)
+
+**I foundation model finanziari prevedono davvero le crypto?** Questo progetto mette alla prova
+[Kronos](https://github.com/shiyu-coder/Kronos), un modello open source pre-addestrato su oltre
+12 miliardi di candele, con un esperimento out-of-sample rigoroso su BTC, ETH e SOL. Include:
+
+- 📄 **Paper accademico** (in inglese): [`paper/paper.pdf`](paper/paper.pdf)
+- 📊 **Dashboard live** con previsioni orarie, intervalli calibrati, volatilità e forward test di 4 strategie
+- 🔬 **Codice riproducibile**: dati, scenari grezzi, analisi, figure e tabelle del paper si rigenerano con pochi comandi
 
 ![dashboard](docs/screenshot.jpg)
 
-> ⚠️ Progetto di studio. **Non è un consiglio finanziario** e non è uno strumento di trading.
+> ⚠️ Progetto di ricerca. **Non è un consiglio finanziario** e non è uno strumento di trading.
 
-## Cosa fa
+## Risultati in breve
 
-- Scarica candele dall'API pubblica di Binance (`data-api.binance.vision`), **senza account né chiavi**.
-- Genera **N scenari indipendenti** con Kronos per le prossime candele, invece della sola media,
-  e ne ricava mediana, intervallo p10–p90 e probabilità di rialzo.
-- Esegue un **backtest walk-forward**: in ogni punto del passato il modello vede solo i dati
-  disponibili in quel momento; le finestre di test non si sovrappongono.
-- Confronta Kronos con:
-  - **naive**: "il prezzo resta uguale" (per l'errore puntuale),
-  - **momentum**: "continua come nelle ultime h ore" (per la direzione),
-  - **random walk bootstrap**: rendimenti storici ricampionati senza drift (per intervalli e CRPS).
+891 previsioni giornaliere out-of-sample (297 giorni × 3 asset, febbraio → novembre 2026). Tutte le
+scelte (configurazione, calibrazione, regole delle strategie, costi) sono state fissate su un periodo di
+validazione precedente, **prima** di guardare il test.
+
+| | Risultato |
+|---|---|
+| **Distribuzione prevista** | Kronos è **significativamente peggiore** di GARCH(1,1) e del random walk a tutti gli orizzonti da 1 a 24h (CRPS 227 vs 151 bp a 24h, Diebold-Mariano p < 0,001) |
+| **Calibrazione** | Molto troppo sicuro di sé: l'intervallo all'80% contiene il prezzo reale solo il **44%** delle volte |
+| **Direzione** | Giusta il **47,8%** delle volte (IC 95%: 44,5–51,0%), indistinguibile dal caso |
+| **Volatilità** | Da solo peggiore di GARCH, ma **aggiunge informazione significativa** a GARCH (test di encompassing, t = 4,9) |
+| **Strategie** | Nessuna sopravvive a commissioni, funding e correzione per tentativi multipli (Deflated Sharpe ≤ 0,25) |
+| **Scoperta principale** *(esplorativa)* | L'errore viene soprattutto da un **trend inventato**: togliendolo e ricalibrando la scala, Kronos si avvicina a GARCH ed è statisticamente equivalente a 6–12h |
+
+<p>
+<img src="docs/fig_crps.png" width="48%" alt="CRPS per orizzonte">
+<img src="docs/fig_coverage.png" width="48%" alt="Copertura degli intervalli">
+</p>
+
+**Conclusione:** questi modelli vanno usati come strumenti probabilistici e di volatilità, ben
+calibrati, non come "previsori di prezzo".
 
 ## Installazione
 
@@ -27,96 +44,83 @@ git clone https://github.com/LorenzoDoga/kronos-dashboard.git && cd kronos-dashb
 ./setup.sh
 ```
 
-Funziona su CPU, CUDA e Apple Silicon (MPS). Kronos-small pesa circa 100 MB e viene scaricato da Hugging Face al primo avvio.
+Funziona su CPU, CUDA e Apple Silicon (MPS). Kronos-small (circa 100 MB) viene scaricato da Hugging Face al primo avvio.
+Dati da API pubbliche Binance: **nessun account né chiave API**.
 
 ## Uso
 
-### Dashboard live + paper trading
+### Dashboard live
 
 ```bash
-.venv/bin/python run_server.py --symbol BTCUSDT --port 8000
-# apri http://localhost:8000
+.venv/bin/python run_server.py            # poi apri http://localhost:8000
 ```
 
-A ogni candela oraria chiusa il server scarica i dati, genera 100 scenari per le prossime 24 ore
-e aggiorna la pagina. Il **paper trading** parte con 10.000 $ finti e prende una decisione ogni
-24 ore con la stessa regola del backtest. Ogni previsione viene salvata e, passate 24 ore,
-confrontata con il prezzo reale (pannello *Verifica live*). Lo stato sta in `state/` e
-sopravvive ai riavvii; il server deve restare acceso perché lo storico cresca.
+A ogni candela oraria chiusa genera 100 scenari per BTC, ETH e SOL e mostra:
+- previsione a 24h con intervalli **calibrati** (e grezzi tratteggiati, per confronto);
+- volatilità prevista: Kronos (grezzo, calibrato, ricentrato) contro GARCH, EWMA e storica;
+- **forward test live** di 4 strategie con 10.000 $ finti ciascuna, con lo stesso protocollo del paper
+  (decisione ogni giorno alle 23:00 UTC);
+- verifica delle previsioni passate contro i prezzi reali;
+- riepilogo dei risultati della ricerca.
 
-### Backtest
+Lo stato è salvato in `state/` e sopravvive ai riavvii.
+
+### Riprodurre il paper
 
 ```bash
-# backtest: 60 finestre da 24 candele orarie su BTCUSDT, 30 scenari ciascuna
-.venv/bin/python -m kronosdash.backtest --symbol BTCUSDT --interval 1h --origins 60 --samples 30
+# 1. scenari Kronos: validazione (3 configurazioni) e test (configurazione scelta)
+python -m kronosdash.experiment --split val  --T 1.0 --top-p 0.9
+python -m kronosdash.experiment --split val  --T 1.0 --top-p 1.0
+python -m kronosdash.experiment --split val  --T 1.3 --top-p 1.0
+python -m kronosdash.analysis select                       # sceglie la configurazione
+python -m kronosdash.experiment --split test --T 1.0 --top-p 0.9
 
-# test unitari (niente rete, niente modello)
-.venv/bin/python -m pytest -q
+# 2. analisi, figure e PDF
+python -m kronosdash.analysis test --tag test_T1_p0.9_n30 --val-tag val_T1_p0.9_n30
+python -m kronosdash.exploratory   --tag test_T1_p0.9_n30 --val-tag val_T1_p0.9_n30
+python paper/build.py --tag test_T1_p0.9_n30
+cd paper && tectonic paper.tex
 ```
 
-```python
-from kronosdash.data import fetch_klines
-from kronosdash.forecast import forecast
+Il calcolo degli scenari richiede circa 2 ore su un Mac con chip Apple. Gli scenari grezzi usati nel
+paper sono già in `results/raw/`, quindi il passo 2 si può rieseguire in pochi secondi.
 
-f = forecast(fetch_klines("BTCUSDT", "1h", 512), horizon=24, n_samples=50)
-print(f.quantiles())          # p10 / p50 / p90 per ogni ora futura
-print(f.prob_up())            # quota di scenari sopra l'ultimo close a +24h
+```bash
+python -m pytest -q        # test unitari (niente rete, niente modello)
 ```
 
-## Metriche
+## Metodo
 
-| Metrica | Significato | Meglio |
-|---|---|---|
-| MAPE | errore % della mediana rispetto al prezzo reale | basso, e sotto il naive |
-| Direzione | % di volte in cui il segno del movimento è giusto | sopra 50% e sopra il momentum |
-| Copertura 80% | % di volte in cui il prezzo reale cade in p10–p90 | vicino a 80% |
-| CRPS | accuratezza **e** calibrazione dell'intera distribuzione | basso, e sotto il random walk |
-
-La **strategia simulata** va long se P(rialzo) ≥ 60%, short se ≤ 40%, altrimenti resta flat,
-con 0,1% di commissione per lato. Serve solo come controllo di plausibilità, non come sistema.
-
-## Risultati
-
-Backtest su **BTCUSDT 1h**, 60 finestre da 24 ore non sovrapposte
-(27/09/2026 → 26/11/2026), Kronos-small, 30 scenari per finestra:
-
-| Orizzonte | Errore Kronos | Naive | Direzione Kronos | Momentum | Copertura 80% Kronos | Random walk | CRPS Kronos | Random walk |
-|---|---|---|---|---|---|---|---|---|
-| +1h  | 0,45% | **0,39%** | 45,8% | 49,2% | 56,7% | 55,0% | 0,361 | **0,333** |
-| +6h  | 1,05% | **0,98%** | 45,0% | 56,7% | 46,7% | **73,3%** | 0,831 | **0,755** |
-| +12h | 1,28% | **1,15%** | 38,3% | 60,0% | 46,7% | **75,0%** | 1,025 | **0,909** |
-| +24h | 1,85% | **1,48%** | 41,7% | 43,3% | 38,3% | **70,0%** | 1,430 | **1,122** |
-
-Strategia simulata: **−24,8%** (17 trade chiusi, win 47%, 321 $ di commissioni)
-contro **−28,3%** del buy & hold.
-
-**Conclusione onesta:** in questo periodo Kronos-small non batte nessuna baseline. La sua
-mediana sbaglia più del semplice "il prezzo resta uguale", la direzione è sotto il 50% e gli
-intervalli sono troppo stretti: il modello è troppo sicuro di sé. La strategia ha perso un po'
-meno del buy & hold solo perché è stata spesso short in un mercato in calo, non perché prevedesse bene.
-
-Limiti: un solo asset, un solo periodo di circa 2 mesi, 60 finestre (l'incertezza statistica
-è ampia) e nessuna ottimizzazione di temperatura e top-p. Rilanciare il backtest su altri
-periodi e asset è il modo giusto per farsi un'idea, non scegliere il periodo che viene meglio.
+- **Protocollo:** origini alle 23:00 UTC, contesto di 512 ore, previsione delle 24 candele del giorno dopo.
+  Validazione da ottobre 2025 a gennaio 2026; test da febbraio a novembre 2026, senza sovrapposizioni.
+- **Baseline:** GARCH(1,1) con distribuzione t ristimato ogni giorno; random walk bootstrap; "prezzo invariato"; momentum.
+- **Metriche:** CRPS "fair" (Ferro 2014), copertura degli intervalli, PIT, test di Diebold-Mariano con
+  varianza Newey-West, intervalli di Wilson.
+- **Volatilità:** QLIKE, regressioni di Mincer-Zarnowitz, test di encompassing contro GARCH.
+- **Strategie:** commissioni (5 bp), slippage (1 bp) e **funding reale** dei perpetual Binance;
+  Deflated Sharpe Ratio (Bailey & López de Prado 2014).
 
 ## Struttura
 
 ```
-run_server.py           avvio della dashboard
-static/index.html       interfaccia (HTML + canvas, nessuna dipendenza)
-kronosdash/server.py    aggiornamento orario, API /api/state
-kronosdash/paper.py     conto simulato (usato sia live sia nel backtest)
-kronosdash/data.py      download e cache delle candele Binance
-kronosdash/forecast.py  scenari multipli con Kronos
-kronosdash/metrics.py   CRPS, direzione, copertura, baseline (funzioni pure)
-kronosdash/backtest.py  walk-forward + riepilogo
-tests/                  test unitari
+paper/                   paper LaTeX, tabelle generate, figure, PDF
+kronosdash/experiment.py scenari Kronos per validazione e test (con ripresa automatica)
+kronosdash/analysis.py   baseline, metriche, test statistici, volatilità, strategie, figure
+kronosdash/exploratory.py scomposizione posizione/scala (analisi esplorativa)
+kronosdash/server.py     server della dashboard e forward test
+kronosdash/paper.py      conto di paper trading (posizioni frazionarie, commissioni)
+kronosdash/forecast.py   scenari multipli con Kronos
+kronosdash/data.py       download e cache delle candele Binance
+kronosdash/backtest.py   primo backtest esplorativo (2 mesi, solo BTC)
+static/index.html        interfaccia (HTML + canvas, nessuna dipendenza esterna)
+results/                 scenari grezzi, risultati e riepiloghi JSON
+tests/                   test unitari (eseguiti in CI a ogni push)
 ```
 
 ## Crediti
 
 - Kronos: Yu Shi et al., *Kronos: A Foundation Model for the Language of Financial Markets*,
-  [github.com/shiyu-coder/Kronos](https://github.com/shiyu-coder/Kronos), licenza MIT.
+  [arXiv:2508.02739](https://arxiv.org/abs/2508.02739), licenza MIT.
 - Dati: Binance public market data API.
 - Codice scritto con [Claude Code](https://claude.com/claude-code).
 

@@ -1,13 +1,18 @@
-"""Server della dashboard: aggiorna la previsione ogni ora e gestisce il paper trading.
+"""Server della dashboard: previsioni orarie su più asset e forward test delle strategie.
+
+Usa la configurazione di campionamento scelta in validazione e il fattore di
+calibrazione degli intervalli stimato nel paper (results/analysis/). Le
+strategie decidono una volta al giorno sulla candela delle 23:00 UTC, con lo
+stesso protocollo dell'esperimento, così il forward test live è confrontabile.
 
 Avvio:
-    python -m kronosdash.server --symbol BTCUSDT --port 8000
-poi apri http://localhost:8000
+    python run_server.py --symbols BTCUSDT ETHUSDT SOLUSDT --port 8000
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import threading
 import time
 from collections import deque
@@ -17,177 +22,243 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import INTERVAL_MS, fetch_klines
+from .data import fetch_klines
 from .forecast import MODELS, forecast, load_predictor
-from .paper import PaperAccount, replay
+from .paper import PaperAccount, target_direction, target_voltarget
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
+RESULTS = ROOT / "results"
+STRATEGIES = {
+    "kronos_dir": "Kronos direzionale",
+    "voltarget_kronos": "Vol-target Kronos",
+    "voltarget_garch": "Vol-target GARCH",
+    "buy_hold": "Buy & hold",
+}
+DECISION_HOUR = 23
+
+
+def load_research() -> dict:
+    """Configurazione e risultati del paper, se l'esperimento è già stato eseguito."""
+    cfg = {"T": 1.0, "top_p": 0.9, "k": [1.0] * 24, "k_centered": None, "target_vol": 0.025, "summary": None,
+           "source": "default"}
+    sel = RESULTS / "analysis" / "selection.json"
+    if sel.exists():
+        tag = json.loads(sel.read_text())["selected"]
+        m = re.match(r"val_T([\d.]+)_p([\d.]+)_n\d+", tag)
+        if m:
+            cfg["T"], cfg["top_p"] = float(m.group(1)), float(m.group(2))
+            cfg["source"] = tag
+    summaries = sorted((RESULTS / "analysis").glob("test_*/summary.json"))
+    if summaries:
+        s = json.loads(summaries[-1].read_text())
+        cfg["k"], cfg["target_vol"], cfg["summary"] = s["calibration_k"], s["target_daily_vol"], s
+        ex = summaries[-1].parent / "exploratory.json"
+        if ex.exists():
+            cfg["k_centered"] = json.loads(ex.read_text())["k_centered"]
+    return cfg
+
+
+def research_view(s: dict | None) -> dict | None:
+    """Estratto compatto dei risultati per il pannello della dashboard."""
+    if not s:
+        return None
+    f24 = s["forecast"]["by_h"]["24"]
+    vol = s["volatility"]["ALL"]
+    port = s["strategies"]["PORTF"]
+    dm = s["forecast"]["dm"]["24"]["ALL"]
+    return {
+        "period": s["period"], "n_origins": s["n_origins"],
+        "crps24": {m: f24[f"crps_{m}"] for m in ("kronos", "kronos_cal", "rw", "garch")},
+        "cov80_24": {m: f24[f"cov80_{m}"] for m in ("kronos", "kronos_cal", "rw", "garch")},
+        "hit24": {"kronos": f24["hit_kronos"], "kronos_ci": f24["hit_kronos_ci"],
+                  "momentum": f24["hit_momentum"], "up": f24["hit_up"]},
+        "dm24": dm,
+        "vol": {m: vol[m] for m in ("kronos_cal", "garch", "ewma", "hist24", "hist7d")},
+        "vol_dm": vol["dm_kronos_vs_garch"],
+        "strategies": {k: port[k] for k in ("buy_hold", "momentum", "kronos_dir", "voltarget_kronos", "voltarget_garch")},
+        "n_trials": s["strategies"]["n_trials"],
+    }
 
 
 class Engine:
-    def __init__(self, symbol: str, interval: str, horizon: int, samples: int, size: str,
-                 threshold: float, fee: float, state_dir: Path, results_dir: Path):
-        self.symbol, self.interval, self.horizon = symbol.upper(), interval, horizon
-        self.samples, self.size, self.threshold, self.fee = samples, size, threshold, fee
-        self.state_dir, self.results_dir = state_dir, results_dir
+    def __init__(self, symbols: list[str], horizon: int, samples: int, size: str,
+                 threshold: float, fee: float, state_dir: Path):
+        self.symbols = [s.upper() for s in symbols]
+        self.horizon, self.samples, self.size = horizon, samples, size
+        self.threshold, self.fee = threshold, fee
+        self.state_dir = state_dir
         state_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
-        self.log: deque[str] = deque(maxlen=40)
-        self.state: dict = {"status": "starting"}
+        self.log: deque[str] = deque(maxlen=60)
+        self.states: dict[str, dict] = {}
         self.predictor = None
-        self.account_path = state_dir / f"paper_{self.symbol}_{interval}.json"
-        self.checks_path = state_dir / f"forecasts_{self.symbol}_{interval}.jsonl"
+        self.research = load_research()
 
-    # ---------------------------------------------------------------- log
     def say(self, msg: str) -> None:
         line = f"{datetime.now(timezone.utc):%H:%M:%S}  {msg}"
         print(line, flush=True)
         with self.lock:
             self.log.append(line)
 
-    # ----------------------------------------------------------- backtest
-    def load_backtest(self) -> dict | None:
-        tag = f"{self.symbol}_{self.interval}_h{self.horizon}"
-        files = sorted(self.results_dir.glob(f"backtest_{tag}_n*.json"))
-        if not files:
-            return None
-        summary = json.loads(files[-1].read_text())
-        csv = files[-1].with_suffix(".csv")
-        out = {"summary": summary, "replay": None}
-        if csv.exists():
-            res = pd.read_csv(csv)
-            last = res[res["step"] == res["step"].max()].sort_values("origin")
-            rows = [{"time": r.origin, "price": r["last"], "prob_up": r.kronos_prob_up} for _, r in last.iterrows()]
-            end_t = pd.Timestamp(last["origin"].iloc[-1]) + pd.Timedelta(
-                int(INTERVAL_MS[self.interval]) * self.horizon, unit="ms")
-            rows.append({"time": str(end_t), "price": float(last["actual"].iloc[-1]), "prob_up": None})
-            acc = replay(rows, self.threshold, self.fee)
-            first, final = rows[0]["price"], rows[-1]["price"]
-            out["replay"] = {
-                "stats": acc.stats(final),
-                "buy_and_hold_pct": (final / first - 1) * 100,
-                "equity_curve": acc.equity_curve,
-                "benchmark_curve": [(r["time"], 10_000 * r["price"] / first) for r in rows],
-                "trades": len(acc.trades),
-            }
-        return out
+    # ----------------------------------------------------- verifica live
+    def checks_path(self, sym: str) -> Path:
+        return self.state_dir / f"forecasts_{sym}_1h.jsonl"
 
-    # --------------------------------------------------- verifica live
-    def record_forecast(self, origin: str, last: float, fc) -> None:
-        q = np.quantile(fc.close_paths[:, -1], [0.1, 0.5, 0.9])
-        rec = {"origin": origin, "target": str(fc.timestamps.iloc[-1]), "last": last,
-               "prob_up": fc.prob_up(), "p10": q[0], "p50": q[1], "p90": q[2]}
-        seen = set()
-        if self.checks_path.exists():
-            seen = {json.loads(l)["origin"] for l in self.checks_path.read_text().splitlines() if l}
+    def record_forecast(self, sym: str, origin: str, target: str, last: float, q: np.ndarray, prob_up: float) -> None:
+        path = self.checks_path(sym)
+        seen = {json.loads(l)["origin"] for l in path.read_text().splitlines() if l} if path.exists() else set()
         if origin not in seen:
-            with self.checks_path.open("a") as f:
-                f.write(json.dumps(rec) + "\n")
+            with path.open("a") as f:
+                f.write(json.dumps({"origin": origin, "target": target, "last": last, "prob_up": prob_up,
+                                    "p10": float(q[0]), "p50": float(q[1]), "p90": float(q[2])}) + "\n")
 
-    def evaluate_forecasts(self, candles: pd.DataFrame) -> dict:
-        if not self.checks_path.exists():
+    def evaluate_forecasts(self, sym: str, candles: pd.DataFrame) -> dict:
+        path = self.checks_path(sym)
+        if not path.exists():
             return {"n": 0, "pending": 0, "recent": []}
         closes = dict(zip(candles["timestamps"].astype(str), candles["close"]))
         done, pending = [], 0
-        for line in self.checks_path.read_text().splitlines():
+        for line in path.read_text().splitlines():
             r = json.loads(line)
             y = closes.get(r["target"])
             if y is None:
                 pending += pd.Timestamp(r["target"]) > candles["timestamps"].iloc[-1]
                 continue
-            r["actual"] = y
-            r["hit"] = (r["p50"] > r["last"]) == (y > r["last"])
-            r["covered"] = r["p10"] <= y <= r["p90"]
+            r.update(actual=y, hit=(r["p50"] > r["last"]) == (y > r["last"]), covered=r["p10"] <= y <= r["p90"])
             done.append(r)
         n = len(done)
-        return {
-            "n": n, "pending": int(pending),
-            "hit_rate": sum(d["hit"] for d in done) / n if n else None,
-            "coverage80": sum(d["covered"] for d in done) / n if n else None,
-            "recent": done[-8:][::-1],
-        }
+        return {"n": n, "pending": int(pending),
+                "hit_rate": sum(d["hit"] for d in done) / n if n else None,
+                "coverage80": sum(d["covered"] for d in done) / n if n else None,
+                "recent": done[-8:][::-1]}
 
     # ------------------------------------------------------------ ciclo
-    def cycle(self) -> None:
+    def cycle_symbol(self, sym: str) -> None:
+        from .analysis import garch_forecast, scale_paths_steps
+
         t0 = time.time()
-        if self.predictor is None:
-            self.say(f"carico Kronos-{self.size} da Hugging Face…")
-            self.predictor = load_predictor(self.size)
-            self.say(f"modello pronto su {self.predictor.device}")
-        ctx = self.predictor.max_context
-        df = fetch_klines(self.symbol, self.interval, max(ctx, 24 * 30))
-        self.say(f"GET klines {self.symbol} {self.interval} → {len(df)} candele chiuse")
+        df = fetch_klines(sym, "1h", 1100)
         last_ts, last = df["timestamps"].iloc[-1], float(df["close"].iloc[-1])
-        fc = forecast(df, horizon=self.horizon, n_samples=self.samples, interval=self.interval,
-                      predictor=self.predictor)
-        self.say(f"{self.samples} scenari × {self.horizon} candele in {time.time() - t0:.1f}s · "
-                 f"P(rialzo)={fc.prob_up():.0%}")
-        self.record_forecast(str(last_ts), last, fc)
+        R = self.research
+        fc = forecast(df, horizon=self.horizon, n_samples=self.samples, interval="1h",
+                      temperature=R["T"], top_p=R["top_p"], predictor=self.predictor)
+        logp = np.log(fc.close_paths / last)
+        cal = scale_paths_steps(logp, np.asarray(R["k"][:self.horizon]))
+        cal_prices = last * np.exp(cal)
+        prob_up = fc.prob_up()
 
-        # paper trading live: una decisione ogni `horizon` candele, come nel backtest
-        acc = PaperAccount.load(self.account_path, threshold=self.threshold, fee=self.fee)
-        due = acc.last_decision is None or (
-            last_ts - pd.Timestamp(acc.last_decision)) >= pd.Timedelta(
-            int(INTERVAL_MS[self.interval]) * self.horizon, unit="ms")
-        if due:
-            before = acc.position
-            pos = acc.decide(str(last_ts), last, fc.prob_up())
-            names = {1: "LONG", -1: "SHORT", 0: "FLAT"}
-            self.say(f"paper: decisione {names[before]} → {names[pos]} @ {last:,.2f}")
-        else:
-            acc.mark(str(last_ts), last)
-        acc.save(self.account_path)
+        hourly = np.diff(np.log(df["close"].to_numpy()))
+        _, var_garch = garch_forecast(hourly, np.random.default_rng(0), n=200)
+        wts = 0.97 ** np.arange(len(hourly) - 1, -1, -1)
+        var = {
+            "kronos_cal": float(np.var(cal[:, -1], ddof=1)),
+            "kronos_raw": float(np.var(logp[:, -1], ddof=1)),
+            **({"kronos_centered": float(np.var(R["k_centered"][self.horizon - 1] * (logp[:, -1] - np.median(logp[:, -1])), ddof=1))}
+               if R["k_centered"] else {}),
+            "garch": var_garch,
+            "ewma": float(np.sum(wts * hourly ** 2) / wts.sum() * self.horizon),
+            "hist24": float(np.sum(hourly[-24:] ** 2)),
+        }
 
-        q = fc.quantiles((0.1, 0.25, 0.5, 0.75, 0.9))
-        finals = fc.close_paths[:, -1]
+        q = np.quantile(cal_prices, [0.1, 0.25, 0.5, 0.75, 0.9], axis=0)
+        qraw = np.quantile(fc.close_paths, [0.1, 0.9], axis=0)
+        self.record_forecast(sym, str(last_ts), str(fc.timestamps.iloc[-1]), last, q[[0, 2, 4], -1], prob_up)
+
+        # strategie: decisione giornaliera sulla candela delle 23:00 UTC
+        targets = {
+            "kronos_dir": target_direction(prob_up, self.threshold),
+            "voltarget_kronos": target_voltarget(var["kronos_cal"], R["target_vol"]),
+            "voltarget_garch": target_voltarget(var["garch"], R["target_vol"]),
+            "buy_hold": 1.0,
+        }
+        info = {"kronos_dir": prob_up, "voltarget_kronos": var["kronos_cal"] ** 0.5,
+                "voltarget_garch": var["garch"] ** 0.5, "buy_hold": float("nan")}
+        accounts = {}
+        decided = False
+        for name in STRATEGIES:
+            path = self.state_dir / f"paper_{sym}_{name}.json"
+            acc = PaperAccount.load(path, threshold=self.threshold, fee=self.fee)
+            if last_ts.hour == DECISION_HOUR and acc.last_decision != str(last_ts):
+                acc.rebalance(str(last_ts), last, targets[name], info[name])
+                decided = True
+            else:
+                acc.mark(str(last_ts), last)
+            acc.save(path)
+            accounts[name] = acc
+        if decided:
+            self.say(f"{sym}: decisioni giornaliere → " + ", ".join(
+                f"{n}={accounts[n].position:+.2f}" for n in STRATEGIES))
+
+        finals = cal_prices[:, -1]
         hist, edges = np.histogram(finals, bins=16)
         n_params = sum(p.numel() for p in self.predictor.model.parameters())
         show = df.tail(24 * 7)
+        next_dec = last_ts.normalize() + pd.Timedelta(hours=DECISION_HOUR)
+        if next_dec <= last_ts:
+            next_dec += pd.Timedelta(days=1)
         state = {
-            "status": "ok",
-            "symbol": self.symbol, "interval": self.interval, "exchange": "Binance",
+            "status": "ok", "symbol": sym, "interval": "1h", "exchange": "Binance",
             "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "next_update": next_run().isoformat(timespec="seconds"),
             "model": {"name": f"Kronos-{self.size}", "repo": MODELS[self.size][0],
-                      "params_m": round(n_params / 1e6, 1), "context": ctx,
-                      "horizon": self.horizon, "samples": self.samples,
-                      "device": str(self.predictor.device)},
+                      "params_m": round(n_params / 1e6, 1), "context": self.predictor.max_context,
+                      "horizon": self.horizon, "samples": self.samples, "device": str(self.predictor.device),
+                      "T": R["T"], "top_p": R["top_p"], "calibrated": R["summary"] is not None,
+                      "k24": R["k"][self.horizon - 1]},
             "candles": [[str(t), o, h, l, c, v] for t, o, h, l, c, v in
                         show[["timestamps", "open", "high", "low", "close", "volume"]].itertuples(index=False)],
             "forecast": {
-                "timestamps": [str(t) for t in q.index],
-                **{c: q[c].round(2).tolist() for c in q.columns},
-                "paths": fc.close_paths[:min(24, self.samples)].round(2).tolist(),
-                "prob_up": fc.prob_up(),
-                "last_close": last,
-                "hist": {"counts": hist.tolist(), "edges": edges.round(2).tolist()},
+                "timestamps": [str(t) for t in fc.timestamps],
+                **{k: np.round(q[i], 2).tolist() for i, k in enumerate(["p10", "p25", "p50", "p75", "p90"])},
+                "raw_p10": np.round(qraw[0], 2).tolist(), "raw_p90": np.round(qraw[1], 2).tolist(),
+                "paths": np.round(cal_prices[:min(24, self.samples)], 2).tolist(),
+                "prob_up": prob_up, "last_close": last,
+                "hist": {"counts": hist.tolist(), "edges": np.round(edges, 2).tolist()},
             },
-            "paper": {"stats": acc.stats(last), "equity_curve": acc.equity_curve[-500:],
-                      "trades": [t.__dict__ for t in acc.trades[-12:]][::-1],
-                      "threshold": self.threshold, "fee": self.fee,
-                      "start": acc.equity_curve[0][0] if acc.equity_curve else None},
-            "live_checks": self.evaluate_forecasts(df),
-            "backtest": self.load_backtest(),
+            "vol": {k: v ** 0.5 for k, v in var.items()},
+            "strategies": {
+                "names": STRATEGIES, "threshold": self.threshold, "fee": self.fee,
+                "target_vol": R["target_vol"], "next_decision": str(next_dec),
+                "accounts": {n: {"stats": a.stats(last), "equity_curve": a.equity_curve[-24 * 60:],
+                                 "trades": [t.__dict__ for t in a.trades[-6:]][::-1],
+                                 "start": a.decisions[0][0] if a.decisions else None}
+                             for n, a in accounts.items()},
+            },
+            "live_checks": self.evaluate_forecasts(sym, df),
         }
         with self.lock:
-            self.state = state
+            self.states[sym] = state
+        self.say(f"{sym}: {self.samples} scenari in {time.time() - t0:.1f}s · P(rialzo)={prob_up:.0%} · "
+                 f"σ24h Kronos {var['kronos_cal'] ** .5:.2%} / GARCH {var['garch'] ** .5:.2%}")
+
+    def cycle(self) -> None:
+        if self.predictor is None:
+            self.say(f"carico Kronos-{self.size}…")
+            self.predictor = load_predictor(self.size)
+            R = self.research
+            self.say(f"modello pronto su {self.predictor.device} · T={R['T']} top_p={R['top_p']} · "
+                     f"calibrazione: {'sì (k24=%.2f)' % R['k'][-1] if R['summary'] else 'no'}")
+        for sym in self.symbols:
+            try:
+                self.cycle_symbol(sym)
+            except Exception as e:  # noqa: BLE001 — un asset in errore non blocca gli altri
+                self.say(f"{sym}: errore {e!r}")
 
     def loop(self) -> None:
         while True:
-            try:
-                self.cycle()
-            except Exception as e:  # noqa: BLE001 — il server deve sopravvivere a errori di rete
-                self.say(f"errore: {e!r} — riprovo al prossimo giro")
-                with self.lock:
-                    self.state.setdefault("status", "error")
+            self.cycle()
             wait = (next_run() - datetime.now(timezone.utc)).total_seconds()
             self.say(f"prossimo aggiornamento tra {wait / 60:.0f} min")
             time.sleep(max(30, wait))
 
-    def snapshot(self) -> dict:
+    def snapshot(self, sym: str | None) -> dict:
         with self.lock:
-            return {**self.state, "log": list(self.log)}
+            sym = (sym or self.symbols[0]).upper()
+            st = self.states.get(sym, {"status": "starting", "symbol": sym})
+            return {**st, "symbols": self.symbols, "log": list(self.log),
+                    "research": research_view(self.research["summary"]),
+                    "research_source": self.research["source"]}
 
 
 def next_run() -> datetime:
@@ -198,7 +269,7 @@ def next_run() -> datetime:
 
 def create_app(engine: Engine):
     from fastapi import FastAPI
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, Response
 
     app = FastAPI(title="kronos-dashboard")
 
@@ -207,16 +278,20 @@ def create_app(engine: Engine):
         return FileResponse(STATIC / "index.html")
 
     @app.get("/api/state")
-    def state():
-        return JSONResponse(engine.snapshot())
+    def state(symbol: str | None = None):
+        return JSONResponse(engine.snapshot(symbol))
+
+    @app.get("/paper.pdf")
+    def paper():
+        p = ROOT / "paper" / "paper.pdf"
+        return FileResponse(p) if p.exists() else Response(status_code=404)
 
     return app
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--symbol", default="BTCUSDT")
-    ap.add_argument("--interval", default="1h", choices=["1h"])
+    ap.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT", "SOLUSDT"])
     ap.add_argument("--horizon", type=int, default=24)
     ap.add_argument("--samples", type=int, default=100)
     ap.add_argument("--size", default="small", choices=list(MODELS))
@@ -228,8 +303,7 @@ def main() -> None:
 
     import uvicorn
 
-    engine = Engine(a.symbol, a.interval, a.horizon, a.samples, a.size, a.threshold, a.fee,
-                    ROOT / "state", ROOT / "results")
+    engine = Engine(a.symbols, a.horizon, a.samples, a.size, a.threshold, a.fee, ROOT / "state")
     threading.Thread(target=engine.loop, daemon=True).start()
     uvicorn.run(create_app(engine), host=a.host, port=a.port, log_level="warning")
 

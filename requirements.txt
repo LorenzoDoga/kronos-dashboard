@@ -6,6 +6,9 @@ huggingface_hub==0.33.1
 safetensors==0.6.2
 tqdm
 requests
-pytest
+scipy
+arch
+matplotlib
 fastapi
 uvicorn
+pytest

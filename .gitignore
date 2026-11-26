@@ -3,8 +3,15 @@ __pycache__/
 *.pyc
 .pytest_cache/
 vendor/
-data/
+data/*
+!data/*_1h_full.csv
+!data/*_funding.csv
 results_run.log
 .DS_Store
 .env
 state/
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+results_*.log
