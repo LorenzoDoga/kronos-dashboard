@@ -1,6 +1,6 @@
 """Genera le tabelle e le macro numeriche del paper dai risultati salvati.
 
-    python paper/build.py --tag test_T1_p1_n30
+    python paper/build.py --tag test_T1_p1_n30 [--base-tag test_T1_p1_n30_base]
     cd paper && tectonic paper.tex
 
 Ogni numero citato nel testo è una macro definita in `generated.tex`, così
@@ -41,7 +41,67 @@ def macro(name: str, val: str) -> str:
     return f"\\newcommand{{\\{name}}}{{{val}}}\n"
 
 
-def build(tag: str) -> None:
+def build_size(tag: str, base_tag: str) -> list[str]:
+    """Tabella small vs base (stesso protocollo, stesse origini) e relative macro."""
+    import sys
+
+    import pandas as pd
+    sys.path.insert(0, str(ROOT))
+    from kronosdash.analysis import diebold_mariano
+
+    A = json.loads((ROOT / "results/analysis" / tag / "summary.json").read_text())
+    B = json.loads((ROOT / "results/analysis" / base_tag / "summary.json").read_text())
+    XA = json.loads((ROOT / "results/analysis" / tag / "exploratory.json").read_text())
+    XB = json.loads((ROOT / "results/analysis" / base_tag / "exploratory.json").read_text())
+    ea = pd.read_csv(ROOT / "results/analysis" / tag / "forecast_eval.csv.gz")
+    eb = pd.read_csv(ROOT / "results/analysis" / base_tag / "forecast_eval.csv.gz")
+    assert (ea[["symbol", "origin", "h"]].to_numpy() == eb[["symbol", "origin", "h"]].to_numpy()).all()
+
+    def dm(col, h):  # stat < 0 => base migliore di small
+        m = ea["h"] == h
+        return diebold_mariano(eb.loc[m, col].to_numpy(), ea.loc[m, col].to_numpy(), h)
+
+    rows = []
+    for h in ("6", "24"):
+        for col, lab in (("crps_kronos", "raw"), ("crps_kronos_cal", "recalibrated")):
+            st, p = dm(col, int(h))
+            rows.append((f"CRPS $h={h}$, {lab} (bp)", f(A["forecast"]["by_h"][h][col], 1),
+                         f(B["forecast"]["by_h"][h][col], 1), f"{f(st)} ({pval(p)})"))
+    for h in ("12", "24"):
+        rows.append((f"CRPS $h={h}$, centred (bp)", f(XA["by_h"][h]["crps_centered"], 1),
+                     f(XB["by_h"][h]["crps_centered"], 1), "--"))
+        rows.append((f"\\quad DM vs GARCH, $h={h}$", f"{f(XA['by_h'][h]['dm_vs_garch'][0])} ({pval(XA['by_h'][h]['dm_vs_garch'][1])})",
+                     f"{f(XB['by_h'][h]['dm_vs_garch'][0])} ({pval(XB['by_h'][h]['dm_vs_garch'][1])})", "--"))
+    a24, b24 = A["forecast"]["by_h"]["24"], B["forecast"]["by_h"]["24"]
+    rows.append(("Cov$_{80}$ $h=24$, raw", pct(a24["cov80_kronos"], 0), pct(b24["cov80_kronos"], 0), "--"))
+    rows.append(("Direction hit rate $h=24$", pct(a24["hit_kronos"]), pct(b24["hit_kronos"]), "--"))
+    va, vb = A["volatility"]["ALL"], B["volatility"]["ALL"]
+    rows.append(("Volatility QLIKE, recalibrated", f(va["kronos_cal"]["qlike"], 3), f(vb["kronos_cal"]["qlike"], 3), "--"))
+    rows.append(("Volatility MZ $R^2$", f(va["kronos"]["mz_r2"], 3), f(vb["kronos"]["mz_r2"], 3), "--"))
+    rows.append(("Volatility rank corr.", f(va["kronos"]["spearman"], 3), f(vb["kronos"]["spearman"], 3), "--"))
+    rows.append(("Encompassing $t$ (Kronos coef.)", f(va["encompassing"]["t_kronos"], 1),
+                 f(vb["encompassing"]["t_kronos"], 1), "--"))
+    pa, pb = A["strategies"]["PORTF"]["voltarget_kronos"], B["strategies"]["PORTF"]["voltarget_kronos"]
+    rows.append(("Vol-target (Kronos): net return", pct(pa["total_return_pct"] / 100), pct(pb["total_return_pct"] / 100), "--"))
+    rows.append(("Vol-target (Kronos): Sharpe / DSR", f"{f(pa['sharpe'])} / {f(pa['dsr'])}",
+                 f"{f(pb['sharpe'])} / {f(pb['dsr'])}", "--"))
+    pg = B["strategies"]["PORTF"]["voltarget_garch"]
+    t = ["\\begin{tabular}{lrrr}", "\\toprule", "Test period & Kronos-small & Kronos-base & DM base vs small (p) \\\\",
+         "\\midrule"] + [" & ".join(r) + " \\\\" for r in rows] + ["\\bottomrule", "\\end{tabular}"]
+    (HERE / "tab_size.tex").write_text("\n".join(t))
+    st24, p24 = dm("crps_kronos", 24)
+    return [macro("BaseCrpsTwentyFour", f(b24["crps_kronos"], 1)), macro("BaseDmP", pval(p24)),
+            macro("BaseCovKronos", pct(b24["cov80_kronos"], 0)), macro("BaseHit", pct(b24["hit_kronos"])),
+            macro("BaseMzRtwo", f(vb["kronos"]["mz_r2"], 2)), macro("SmallMzRtwo", f(va["kronos"]["mz_r2"], 2)),
+            macro("BaseEncT", f(vb["encompassing"]["t_kronos"], 1)),
+            macro("BaseCentredTwelveP", pval(XB["by_h"]["12"]["dm_vs_garch"][1])),
+            macro("BaseCentredTwentyFourP", pval(XB["by_h"]["24"]["dm_vs_garch"][1])),
+            macro("BaseVtReturn", pct(pb["total_return_pct"] / 100)), macro("BaseVtSharpe", f(pb["sharpe"])),
+            macro("BaseVtDsr", f(pb["dsr"])), macro("BaseVtGarchReturn", pct(pg["total_return_pct"] / 100)),
+            macro("BaseKTwentyFour", f(B["calibration_k"][-1]))]
+
+
+def build(tag: str, base_tag: str | None = None) -> None:
     S = json.loads((ROOT / "results/analysis" / tag / "summary.json").read_text())
     sel = json.loads((ROOT / "results/analysis/selection.json").read_text())
     fc, vol, st = S["forecast"], S["volatility"], S["strategies"]
@@ -178,6 +238,8 @@ def build(tag: str) -> None:
         out.append(macro("KCentredMax", f(max(ex["k_centered"]))))
     out.append(macro("VarInflation", f(va["kronos_cal"]["bias_ratio"], 1)))
     out.append(macro("VarRatioRaw", f(va["kronos"]["bias_ratio"], 2)))
+    if base_tag:
+        out += build_size(tag, base_tag)
     (HERE / "generated.tex").write_text("".join(out))
     figdir = HERE / "figures"
     figdir.mkdir(exist_ok=True)
@@ -189,4 +251,6 @@ def build(tag: str) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
-    build(ap.parse_args().tag)
+    ap.add_argument("--base-tag", default=None, help="risultati di Kronos-base per il confronto di dimensione")
+    a = ap.parse_args()
+    build(a.tag, a.base_tag)

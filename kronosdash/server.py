@@ -38,8 +38,8 @@ STRATEGIES = {
 DECISION_HOUR = 23
 
 
-def load_research() -> dict:
-    """Configurazione e risultati del paper, se l'esperimento è già stato eseguito."""
+def load_research(size: str = "base") -> dict:
+    """Configurazione e risultati del paper per il modello in uso, se l'esperimento è già stato eseguito."""
     cfg = {"T": 1.0, "top_p": 0.9, "k": [1.0] * 24, "k_centered": None, "target_vol": 0.025, "summary": None,
            "source": "default"}
     sel = RESULTS / "analysis" / "selection.json"
@@ -49,7 +49,9 @@ def load_research() -> dict:
         if m:
             cfg["T"], cfg["top_p"] = float(m.group(1)), float(m.group(2))
             cfg["source"] = tag
-    summaries = sorted((RESULTS / "analysis").glob("test_*/summary.json"))
+    suffix = "" if size == "small" else f"_{size}"
+    summaries = sorted(p for p in (RESULTS / "analysis").glob("test_*/summary.json")
+                       if re.fullmatch(rf"test_T[\d.]+_p[\d.]+_n\d+{suffix}", p.parent.name))
     if summaries:
         s = json.loads(summaries[-1].read_text())
         cfg["k"], cfg["target_vol"], cfg["summary"] = s["calibration_k"], s["target_daily_vol"], s
@@ -93,7 +95,7 @@ class Engine:
         self.log: deque[str] = deque(maxlen=60)
         self.states: dict[str, dict] = {}
         self.predictor = None
-        self.research = load_research()
+        self.research = load_research(size)
 
     def say(self, msg: str) -> None:
         line = f"{datetime.now(timezone.utc):%H:%M:%S}  {msg}"
@@ -294,7 +296,7 @@ def main() -> None:
     ap.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT", "SOLUSDT"])
     ap.add_argument("--horizon", type=int, default=24)
     ap.add_argument("--samples", type=int, default=100)
-    ap.add_argument("--size", default="small", choices=list(MODELS))
+    ap.add_argument("--size", default="base", choices=list(MODELS))
     ap.add_argument("--threshold", type=float, default=0.1)
     ap.add_argument("--fee", type=float, default=0.001)
     ap.add_argument("--host", default="127.0.0.1")

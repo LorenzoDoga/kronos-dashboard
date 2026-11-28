@@ -68,3 +68,9 @@ def test_origin_indices_no_leakage():
     # l'ultimo giorno previsto in validazione precede la prima origine di test
     assert df.timestamps[val[-1] + 24] < df.timestamps[test[0]]
     assert min(val) >= 511
+
+
+def test_config_tag_model_suffix():
+    from kronosdash.experiment import config_tag
+    assert config_tag("val", 1.0, 0.9, 30) == "val_T1_p0.9_n30"
+    assert config_tag("test", 1.0, 0.9, 30, "base") == "test_T1_p0.9_n30_base"

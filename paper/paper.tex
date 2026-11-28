@@ -9,6 +9,7 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
+\usepackage{placeins}
 
 \input{generated.tex}
 
@@ -32,7 +33,9 @@ CRPS \CrpsKronos{} vs.\ \CrpsGarch{}~bp at 24h; Diebold--Mariano $p<0.001$). Its
 a correction for multiple testing. An exploratory decomposition shows that the error is dominated by a
 spurious drift: once forecasts are recentred and rescaled on validation data, Kronos approaches GARCH and is
 statistically indistinguishable from it at 6--12 hours, and its volatility forecasts carry significant
-information beyond GARCH. The results suggest using such models as calibrated volatility tools rather than
+information beyond GARCH. Repeating the evaluation with the four times larger Kronos-base does not fix the
+price forecasts, which become worse at 24 hours, but roughly doubles the explanatory power of the volatility
+forecast. The results suggest using such models as calibrated volatility tools rather than
 as price predictors.
 \end{abstract}
 
@@ -113,7 +116,9 @@ procedure, the strategy rules and thresholds, and the cost model.
 inference code. Kronos's default prediction routine averages its sample paths; we instead retain
 $n=30$ independent paths per origin. Three sampling configurations were evaluated on validation:
 temperature $T\in\{1.0,1.3\}$ and nucleus threshold top-$p\in\{0.9,1.0\}$
-(Table~\ref{tab:val}).
+(Table~\ref{tab:val}). As a secondary analysis (Section~\ref{sec:size}) we repeat the whole pipeline with
+Kronos-base (102.3M parameters, the largest publicly released Kronos model), using the configuration
+selected for Kronos-small, the same origins, and its own recalibration fitted on the validation period.
 
 \section{Methods}\label{sec:methods}
 
@@ -297,6 +302,40 @@ DSR: deflated Sharpe ratio (probability that the true Sharpe ratio exceeds the e
 \caption{Cumulative net value of the strategies on the equal-weighted portfolio during the test period.}\label{fig:equity}
 \end{figure}
 
+\subsection{Does a larger model help?}\label{sec:size}
+
+Table~\ref{tab:size} repeats the main comparisons with Kronos-base, four times larger than Kronos-small.
+The protocol, origins and cost model are identical; only the validation-fitted recalibration factors
+differ (\BaseKTwentyFour{} at 24h for Kronos-base). The configuration was not re-selected for Kronos-base,
+which saves computation but may slightly disadvantage it.
+
+\emph{Price distributions do not improve.} At 6 hours Kronos-base is marginally better than Kronos-small,
+but at 24 hours its CRPS is significantly worse (\BaseCrpsTwentyFour{}~bp, Diebold--Mariano $p$
+\BaseDmP{} against Kronos-small), its 80\% intervals cover only \BaseCovKronos{} of outcomes, and its
+directional accuracy (\BaseHit{}) is again indistinguishable from chance. Both models remain far behind
+GARCH.
+
+\emph{Volatility forecasts improve substantially.} The Mincer--Zarnowitz $R^2$ of the raw Kronos variance
+forecast rises from \SmallMzRtwo{} to \BaseMzRtwo{}, the recalibrated QLIKE falls, and the encompassing
+$t$-statistic of the Kronos coefficient alongside GARCH rises to \BaseEncT{}. Once its drift is removed,
+Kronos-base is significantly better than GARCH at 12 hours ($p=\BaseCentredTwelveP$) and indistinguishable
+from it at 24 hours ($p=\BaseCentredTwentyFourP$), whereas centred Kronos-small was significantly worse at 24
+hours. The vol-target strategy driven by Kronos-base returned \BaseVtReturn{} net over the test period
+(Sharpe \BaseVtSharpe{}), against \BaseVtGarchReturn{} for the same rule driven by GARCH, but its deflated
+Sharpe ratio (\BaseVtDsr{}) is far from significance.
+
+In short, scale helps the part of the forecast that was already useful (the second moment) and does not
+help the part that was not (the drift). As with the drift decomposition, this comparison was planned after
+the main results and should be read as exploratory.
+
+\begin{table}[!htb]\centering\small
+\caption{Kronos-small versus Kronos-base on the same \NTotal{} test origins. DM statistics compare the two
+models directly (negative values favour Kronos-base). ``Centred'' rows use the drift-removed, rescaled
+forecasts of Section~\ref{sec:results}; their DM tests are against GARCH.}\label{tab:size}
+\input{tab_size.tex}
+\end{table}
+\FloatBarrier
+
 \section{Discussion}
 
 \paragraph{Why does a model pre-trained on billions of candles lose to GARCH?} Two observations stand
@@ -320,9 +359,11 @@ correction for multiple testing change the conclusion completely.
 \section{Limitations}
 
 The study covers three assets, one frequency, one horizon and about ten months of test data. All three
-assets were in a downtrend during the test period, so results may differ in other regimes. We evaluate
-only Kronos-small with 30 sample paths per origin; the larger Kronos-base model, longer contexts or
-fine-tuning on cryptocurrency data might behave differently and are natural next steps. The cost model is
+assets were in a downtrend during the test period, so results may differ in other regimes. The main
+analysis uses Kronos-small with 30 sample paths per origin; Kronos-base is evaluated as a secondary
+analysis without re-selecting its sampling configuration, and Kronos-large (499M parameters) is not
+publicly released. Longer contexts or fine-tuning on cryptocurrency data might behave differently and are
+natural next steps. The cost model is
 simplified (fixed fees and slippage, no market impact), although this only matters for strategies that
 show no gross edge to begin with. The exploratory drift-removal analysis was designed after observing the
 main results and must be confirmed on new data. Finally, a single author designed, ran and interpreted the
@@ -336,7 +377,8 @@ directional accuracy is indistinguishable from chance, its intervals are strongl
 trading strategies built on it do not survive realistic costs and multiple-testing corrections. Its
 weakness, however, is concentrated in a spurious drift: with the drift removed and the scale recalibrated
 on held-out data, its distributions approach GARCH, and its volatility forecasts contain incremental
-information. Financial foundation models should therefore be evaluated, and used, as probabilistic and
+information. A four times larger model sharpens exactly this volatility information while leaving the
+price forecasts no better. Financial foundation models should therefore be evaluated, and used, as probabilistic and
 volatility tools with careful calibration, not as price predictors.
 
 \paragraph{Reproducibility.} Code, raw forecast samples, results and a live dashboard running an ongoing

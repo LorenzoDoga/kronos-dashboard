@@ -14,6 +14,7 @@ Protocollo (fissato prima di guardare il periodo di test):
 Esempi:
     python -m kronosdash.experiment --split val  --T 1.0 --top-p 0.9
     python -m kronosdash.experiment --split test --T 1.0 --top-p 1.0
+    python -m kronosdash.experiment --split val  --model base
 """
 from __future__ import annotations
 
@@ -56,13 +57,15 @@ def origin_indices(df: pd.DataFrame, split: str) -> list[int]:
     return idx[::every]
 
 
-def config_tag(split: str, T: float, top_p: float, samples: int) -> str:
-    return f"{split}_T{T:g}_p{top_p:g}_n{samples}"
+def config_tag(split: str, T: float, top_p: float, samples: int, model: str = "small") -> str:
+    suffix = "" if model == "small" else f"_{model}"
+    return f"{split}_T{T:g}_p{top_p:g}_n{samples}{suffix}"
 
 
-def run(split: str, T: float, top_p: float, samples: int, symbols=SYMBOLS, origins_per_batch: int = 4) -> None:
-    pred = load_predictor("small")
-    tag = config_tag(split, T, top_p, samples)
+def run(split: str, T: float, top_p: float, samples: int, symbols=SYMBOLS, origins_per_batch: int = 4,
+        model: str = "small") -> None:
+    pred = load_predictor(model)
+    tag = config_tag(split, T, top_p, samples, model)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     for sym in symbols:
         out = RAW_DIR / f"{tag}_{sym}.npz"
@@ -103,8 +106,9 @@ def main() -> None:
     ap.add_argument("--top-p", type=float, default=0.9)
     ap.add_argument("--samples", type=int, default=30)
     ap.add_argument("--symbols", nargs="+", default=SYMBOLS)
+    ap.add_argument("--model", choices=["mini", "small", "base"], default="small")
     a = ap.parse_args()
-    run(a.split, a.T, a.top_p, a.samples, a.symbols)
+    run(a.split, a.T, a.top_p, a.samples, a.symbols, model=a.model)
 
 
 if __name__ == "__main__":

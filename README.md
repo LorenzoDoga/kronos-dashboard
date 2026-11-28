@@ -28,6 +28,7 @@ validazione precedente, **prima** di guardare il test.
 | **Volatilità** | Da solo peggiore di GARCH, ma **aggiunge informazione significativa** a GARCH (test di encompassing, t = 4,9) |
 | **Strategie** | Nessuna sopravvive a commissioni, funding e correzione per tentativi multipli (Deflated Sharpe ≤ 0,25) |
 | **Scoperta principale** *(esplorativa)* | L'errore viene soprattutto da un **trend inventato**: togliendolo e ricalibrando la scala, Kronos si avvicina a GARCH ed è statisticamente equivalente a 6–12h |
+| **Modello più grande** *(Kronos-base, 4× parametri)* | Il prezzo **non migliora**, anzi a 24h peggiora (CRPS 288 vs 227 bp, p < 0,001). La **volatilità migliora molto** (R² Mincer-Zarnowitz da 0,10 a 0,22; encompassing t = 8,7): ricentrato, batte GARCH a 12h (p = 0,012) |
 
 <p>
 <img src="docs/fig_crps.png" width="48%" alt="CRPS per orizzonte">
@@ -35,7 +36,7 @@ validazione precedente, **prima** di guardare il test.
 </p>
 
 **Conclusione:** questi modelli vanno usati come strumenti probabilistici e di volatilità, ben
-calibrati, non come "previsori di prezzo".
+calibrati, non come "previsori di prezzo". Ingrandire il modello migliora la volatilità, non la direzione.
 
 ## Installazione
 
@@ -44,7 +45,8 @@ git clone https://github.com/LorenzoDoga/kronos-dashboard.git && cd kronos-dashb
 ./setup.sh
 ```
 
-Funziona su CPU, CUDA e Apple Silicon (MPS). Kronos-small (circa 100 MB) viene scaricato da Hugging Face al primo avvio.
+Funziona su CPU, CUDA e Apple Silicon (MPS). Al primo avvio scarica da Hugging Face Kronos-base (circa 400 MB),
+il modello Kronos più grande pubblicato. Per un computer meno potente: `run_server.py --size small`.
 Dati da API pubbliche Binance: **nessun account né chiave API**.
 
 ## Uso
@@ -55,7 +57,7 @@ Dati da API pubbliche Binance: **nessun account né chiave API**.
 .venv/bin/python run_server.py            # poi apri http://localhost:8000
 ```
 
-A ogni candela oraria chiusa genera 100 scenari per BTC, ETH e SOL e mostra:
+A ogni candela oraria chiusa genera 100 scenari con Kronos-base per BTC, ETH e SOL e mostra:
 - previsione a 24h con intervalli **calibrati** (e grezzi tratteggiati, per confronto);
 - volatilità prevista: Kronos (grezzo, calibrato, ricentrato) contro GARCH, EWMA e storica;
 - **forward test live** di 4 strategie con 10.000 $ finti ciascuna, con lo stesso protocollo del paper
@@ -74,15 +76,20 @@ python -m kronosdash.experiment --split val  --T 1.0 --top-p 1.0
 python -m kronosdash.experiment --split val  --T 1.3 --top-p 1.0
 python -m kronosdash.analysis select                       # sceglie la configurazione
 python -m kronosdash.experiment --split test --T 1.0 --top-p 0.9
+# confronto di dimensione: stesso protocollo con Kronos-base
+python -m kronosdash.experiment --split val  --model base
+python -m kronosdash.experiment --split test --model base
 
 # 2. analisi, figure e PDF
-python -m kronosdash.analysis test --tag test_T1_p0.9_n30 --val-tag val_T1_p0.9_n30
-python -m kronosdash.exploratory   --tag test_T1_p0.9_n30 --val-tag val_T1_p0.9_n30
-python paper/build.py --tag test_T1_p0.9_n30
+for m in "" _base; do
+  python -m kronosdash.analysis test --tag test_T1_p0.9_n30$m --val-tag val_T1_p0.9_n30$m
+  python -m kronosdash.exploratory   --tag test_T1_p0.9_n30$m --val-tag val_T1_p0.9_n30$m
+done
+python paper/build.py --tag test_T1_p0.9_n30 --base-tag test_T1_p0.9_n30_base
 cd paper && tectonic paper.tex
 ```
 
-Il calcolo degli scenari richiede circa 2 ore su un Mac con chip Apple. Gli scenari grezzi usati nel
+Il calcolo degli scenari richiede circa 2 ore per Kronos-small e 9 ore per Kronos-base su un Mac con chip Apple. Gli scenari grezzi usati nel
 paper sono già in `results/raw/`, quindi il passo 2 si può rieseguire in pochi secondi.
 
 ```bash
