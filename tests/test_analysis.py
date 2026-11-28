@@ -74,3 +74,32 @@ def test_config_tag_model_suffix():
     from kronosdash.experiment import config_tag
     assert config_tag("val", 1.0, 0.9, 30) == "val_T1_p0.9_n30"
     assert config_tag("test", 1.0, 0.9, 30, "base") == "test_T1_p0.9_n30_base"
+
+
+def _combo_data(n=200, seed=0):
+    import pandas as pd
+    rng = np.random.default_rng(seed)
+    vg, vk = np.exp(rng.normal(-7, .5, n)), np.exp(rng.normal(-7, .5, n))
+    rv = np.exp(-1.0 + 0.5 * np.log(vg) + 0.3 * np.log(vk) + rng.normal(0, .1, n))
+    t = pd.date_range("2026-01-01 23:00", periods=n, freq="D")
+    return pd.DataFrame({"symbol": "X", "time": t, "rv": rv, "kronos": vk, "garch": vg})
+
+
+def test_fit_combo_recovers_coefficients():
+    from kronosdash.walkforward import fit_combo
+    beta, s2 = fit_combo(_combo_data(2000))
+    assert np.allclose(beta, [-1.0, 0.5, 0.3], atol=0.1)
+    assert 0.005 < s2 < 0.02
+
+
+def test_walk_forward_has_no_lookahead():
+    """Cambiare gli esiti futuri non deve cambiare le previsioni passate."""
+    from kronosdash.walkforward import walk_forward
+    d = _combo_data(120)
+    hist, test = d.iloc[:60], d.iloc[60:].assign(r24=0.0).reset_index(drop=True)
+    a = walk_forward(test, hist)
+    test2 = test.copy()
+    test2.loc[test2.index >= 30, "rv"] *= 50
+    b = walk_forward(test2, hist)
+    assert np.allclose(a["v2"].iloc[:31], b["v2"].iloc[:31])
+    assert not np.allclose(a["v2"].iloc[32:], b["v2"].iloc[32:])

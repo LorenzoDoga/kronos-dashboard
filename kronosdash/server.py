@@ -33,6 +33,7 @@ STRATEGIES = {
     "kronos_dir": "Kronos direzionale",
     "voltarget_kronos": "Vol-target Kronos",
     "voltarget_garch": "Vol-target GARCH",
+    "v2_combo": "v2 combinato",
     "buy_hold": "Buy & hold",
 }
 DECISION_HOUR = 23
@@ -59,6 +60,52 @@ def load_research(size: str = "base") -> dict:
         if ex.exists():
             cfg["k_centered"] = json.loads(ex.read_text())["k_centered"]
     return cfg
+
+
+class ComboV2:
+    """Strategia v2 (docs/preregistrazione_v2.md): log RV ~ log GARCH + log Kronos, finestra espansiva.
+
+    Parte dalle osservazioni del backtest walk-forward e aggiunge ogni giorno quelle live
+    appena il loro esito a 24h è noto.
+    """
+
+    def __init__(self, state_dir: Path):
+        self.path = state_dir / "v2_live.jsonl"
+        tr = RESULTS / "analysis" / "walkforward_v2" / "training.csv"
+        self.base = pd.read_csv(tr) if tr.exists() else None
+
+    def record(self, sym: str, t: str, vk: float, vg: float) -> None:
+        rows = self._rows()
+        if any(r["symbol"] == sym and r["time"] == t for r in rows):
+            return
+        with self.path.open("a") as f:
+            f.write(json.dumps({"symbol": sym, "time": t, "kronos": vk, "garch": vg, "rv": None}) + "\n")
+
+    def _rows(self) -> list[dict]:
+        return [json.loads(l) for l in self.path.read_text().splitlines() if l] if self.path.exists() else []
+
+    def update_realized(self, sym: str, df: pd.DataFrame) -> None:
+        """Completa la RV a 24h delle osservazioni live di `sym` il cui esito è ormai noto."""
+        rows, changed = self._rows(), False
+        ts = df["timestamps"].astype(str).tolist()
+        lr = np.diff(np.log(df["close"].to_numpy()), prepend=np.nan)
+        for r in rows:
+            if r["symbol"] != sym or r["rv"] is not None or r["time"] not in ts:
+                continue
+            i = ts.index(r["time"])
+            if i + 24 < len(ts):
+                r["rv"] = float(np.sum(lr[i + 1:i + 25] ** 2)); changed = True
+        if changed:
+            self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def predict(self, vk: float, vg: float) -> float | None:
+        from .walkforward import fit_combo, predict_combo
+        if self.base is None:
+            return None
+        live = pd.DataFrame([r for r in self._rows() if r["rv"] is not None], columns=["symbol", "time", "rv", "kronos", "garch"])
+        hist = pd.concat([self.base[["rv", "kronos", "garch"]], live[["rv", "kronos", "garch"]]], ignore_index=True)
+        beta, s2 = fit_combo(hist.astype(float))
+        return predict_combo(beta, s2, vg, vk)
 
 
 def research_view(s: dict | None) -> dict | None:
@@ -96,6 +143,7 @@ class Engine:
         self.states: dict[str, dict] = {}
         self.predictor = None
         self.research = load_research(size)
+        self.v2 = ComboV2(state_dir)
 
     def say(self, msg: str) -> None:
         line = f"{datetime.now(timezone.utc):%H:%M:%S}  {msg}"
@@ -151,7 +199,7 @@ class Engine:
         prob_up = fc.prob_up()
 
         hourly = np.diff(np.log(df["close"].to_numpy()))
-        _, var_garch = garch_forecast(hourly, np.random.default_rng(0), n=200)
+        _, var_garch = garch_forecast(hourly, np.random.default_rng(0))
         wts = 0.97 ** np.arange(len(hourly) - 1, -1, -1)
         var = {
             "kronos_cal": float(np.var(cal[:, -1], ddof=1)),
@@ -162,6 +210,10 @@ class Engine:
             "ewma": float(np.sum(wts * hourly ** 2) / wts.sum() * self.horizon),
             "hist24": float(np.sum(hourly[-24:] ** 2)),
         }
+        self.v2.update_realized(sym, df)
+        v2var = self.v2.predict(var["kronos_raw"], var_garch)
+        if v2var is not None:
+            var["v2"] = v2var
 
         q = np.quantile(cal_prices, [0.1, 0.25, 0.5, 0.75, 0.9], axis=0)
         qraw = np.quantile(fc.close_paths, [0.1, 0.9], axis=0)
@@ -172,16 +224,20 @@ class Engine:
             "kronos_dir": target_direction(prob_up, self.threshold),
             "voltarget_kronos": target_voltarget(var["kronos_cal"], R["target_vol"]),
             "voltarget_garch": target_voltarget(var["garch"], R["target_vol"]),
+            "v2_combo": target_voltarget(var.get("v2", var["garch"]), R["target_vol"]),
             "buy_hold": 1.0,
         }
         info = {"kronos_dir": prob_up, "voltarget_kronos": var["kronos_cal"] ** 0.5,
-                "voltarget_garch": var["garch"] ** 0.5, "buy_hold": float("nan")}
+                "voltarget_garch": var["garch"] ** 0.5, "v2_combo": var.get("v2", float("nan")) ** 0.5,
+                "buy_hold": float("nan")}
         accounts = {}
         decided = False
         for name in STRATEGIES:
             path = self.state_dir / f"paper_{sym}_{name}.json"
             acc = PaperAccount.load(path, threshold=self.threshold, fee=self.fee)
             if last_ts.hour == DECISION_HOUR and acc.last_decision != str(last_ts):
+                if name == "v2_combo":
+                    self.v2.record(sym, str(last_ts), var["kronos_raw"], var_garch)
                 acc.rebalance(str(last_ts), last, targets[name], info[name])
                 decided = True
             else:
@@ -263,6 +319,17 @@ class Engine:
                     "research_source": self.research["source"]}
 
 
+def json_safe(o):
+    """NaN e infinito non sono JSON validi: diventano null."""
+    if isinstance(o, float):
+        return o if np.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: json_safe(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [json_safe(v) for v in o]
+    return o
+
+
 def next_run() -> datetime:
     """20 secondi dopo la chiusura della prossima candela oraria."""
     now = datetime.now(timezone.utc)
@@ -281,7 +348,7 @@ def create_app(engine: Engine):
 
     @app.get("/api/state")
     def state(symbol: str | None = None):
-        return JSONResponse(engine.snapshot(symbol))
+        return JSONResponse(json_safe(engine.snapshot(symbol)))
 
     @app.get("/paper.pdf")
     def paper():

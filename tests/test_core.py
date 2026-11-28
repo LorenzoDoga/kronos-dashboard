@@ -120,3 +120,11 @@ def test_targets():
     assert target_direction(0.65) == 1 and target_direction(0.35) == -1 and target_direction(0.5) == 0
     assert np.isclose(target_voltarget(0.02 ** 2, 0.01), 0.5)
     assert target_voltarget(1e-8, 0.01) == 2.0
+
+
+def test_json_safe_replaces_nan():
+    import json
+    from kronosdash.server import json_safe
+    out = json_safe({"a": float("nan"), "b": [1.0, float("inf"), {"c": 2}], "d": "x"})
+    assert out == {"a": None, "b": [1.0, None, {"c": 2}], "d": "x"}
+    json.dumps(out, allow_nan=False)

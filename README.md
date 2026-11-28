@@ -7,7 +7,7 @@
 12 miliardi di candele, con un esperimento out-of-sample rigoroso su BTC, ETH e SOL. Include:
 
 - 📄 **Paper accademico** (in inglese): [`paper/paper.pdf`](paper/paper.pdf)
-- 📊 **Dashboard live** con previsioni orarie, intervalli calibrati, volatilità e forward test di 4 strategie
+- 📊 **Dashboard live** con previsioni orarie, intervalli calibrati, volatilità e forward test di 5 strategie
 - 🔬 **Codice riproducibile**: dati, scenari grezzi, analisi, figure e tabelle del paper si rigenerano con pochi comandi
 
 ![dashboard](docs/screenshot.jpg)
@@ -38,6 +38,35 @@ validazione precedente, **prima** di guardare il test.
 **Conclusione:** questi modelli vanno usati come strumenti probabilistici e di volatilità, ben
 calibrati, non come "previsori di prezzo". Ingrandire il modello migliora la volatilità, non la direzione.
 
+## Strategia v2: backtest walk-forward
+
+Una strategia di volatility targeting che **combina** le previsioni di volatilità di Kronos-base e
+GARCH, con pesi ristimati ogni giorno usando solo i dati passati. Le regole sono state
+[pre-registrate](docs/preregistrazione_v2.md) e salvate su GitHub **prima** di eseguire il backtest.
+
+| Feb → nov 2026, portafoglio BTC/ETH/SOL, al netto dei costi | v2 | Vol-target GARCH | Buy & hold |
+|---|---|---|---|
+| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,433** | 0,475 | — |
+| Rendimento netto | **−13,3%** | −20,8% | −26,7% |
+| Sharpe annualizzato | **−0,34** | −0,63 | −0,71 |
+
+- **Volatilità:** v2 sbaglia in media il 9% in meno di GARCH, ma la differenza **non è
+  statisticamente significativa** (Diebold-Mariano p = 0,26) ed è pari alla semplice volatilità
+  degli ultimi 7 giorni.
+- **Rendimenti:** v2 perde meno di GARCH e del buy & hold, ma solo perché è una strategia sempre long
+  in un mercato in calo che riduce l'esposizione nei momenti agitati; la differenza non è significativa
+  (p = 0,25) e il Deflated Sharpe su 19 tentativi è 0,11.
+- **Pesi:** all'inizio la combinazione si affida soprattutto a Kronos, poi sposta il peso verso GARCH.
+
+![walk-forward](docs/fig_walkforward.png)
+
+**Verdetto onesto:** l'idea è sensata ma non dimostrata. v2 gira ora nel forward test live insieme
+alle altre strategie: è lì che si vedrà se regge su dati che nessuno ha ancora visto.
+
+```bash
+python -m kronosdash.walkforward      # rigenera il backtest in pochi secondi
+```
+
 ## Installazione
 
 ```bash
@@ -60,7 +89,7 @@ Dati da API pubbliche Binance: **nessun account né chiave API**.
 A ogni candela oraria chiusa genera 100 scenari con Kronos-base per BTC, ETH e SOL e mostra:
 - previsione a 24h con intervalli **calibrati** (e grezzi tratteggiati, per confronto);
 - volatilità prevista: Kronos (grezzo, calibrato, ricentrato) contro GARCH, EWMA e storica;
-- **forward test live** di 4 strategie con 10.000 $ finti ciascuna, con lo stesso protocollo del paper
+- **forward test live** di 5 strategie (inclusa v2) con 10.000 $ finti ciascuna, con lo stesso protocollo del paper
   (decisione ogni giorno alle 23:00 UTC);
 - verifica delle previsioni passate contro i prezzi reali;
 - riepilogo dei risultati della ricerca.
@@ -114,6 +143,7 @@ paper/                   paper LaTeX, tabelle generate, figure, PDF
 kronosdash/experiment.py scenari Kronos per validazione e test (con ripresa automatica)
 kronosdash/analysis.py   baseline, metriche, test statistici, volatilità, strategie, figure
 kronosdash/exploratory.py scomposizione posizione/scala (analisi esplorativa)
+kronosdash/walkforward.py backtest walk-forward della strategia v2
 kronosdash/server.py     server della dashboard e forward test
 kronosdash/paper.py      conto di paper trading (posizioni frazionarie, commissioni)
 kronosdash/forecast.py   scenari multipli con Kronos

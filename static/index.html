@@ -146,7 +146,7 @@
     </section>
 
     <section class="p c7">
-      <h3>FORWARD TEST LIVE · 4 STRATEGIE <span id="st-meta">—</span></h3>
+      <h3>FORWARD TEST LIVE · 5 STRATEGIE <span id="st-meta">—</span></h3>
       <table>
         <thead><tr><th>strategia</th><th class="hide-sm">capitale</th><th>rendimento</th><th>posizione</th><th class="hide-sm">max DD</th><th class="hide-sm">commissioni</th></tr></thead>
         <tbody id="st-rows"></tbody>
@@ -191,9 +191,9 @@ const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const C = { up: css('--up'), down: css('--down'), teal: css('--teal'), dim: css('--dim'), faint: css('--faint'),
             text: css('--text'), amber: css('--amber'), blue: css('--blue'), orange: css('--orange'), violet: css('--violet') };
-const STRAT_COL = { kronos_dir: C.teal, voltarget_kronos: C.blue, voltarget_garch: C.orange, buy_hold: '#8a9aa6' };
-const VOL_COL = { kronos_centered: '#7fe7ff', kronos_cal: C.blue, kronos_raw: C.teal, garch: C.orange, ewma: C.violet, hist24: '#8a9aa6' };
-const VOL_LAB = { kronos_centered: 'Kronos ricentrato', kronos_cal: 'Kronos calibrato', kronos_raw: 'Kronos grezzo', garch: 'GARCH(1,1)-t', ewma: 'EWMA', hist24: 'Ultime 24h' };
+const STRAT_COL = { kronos_dir: C.teal, voltarget_kronos: C.blue, voltarget_garch: C.orange, v2_combo: C.violet, buy_hold: '#8a9aa6' };
+const VOL_COL = { v2: '#c9a7ff', kronos_centered: '#7fe7ff', kronos_cal: C.blue, kronos_raw: C.teal, garch: C.orange, ewma: C.violet, hist24: '#8a9aa6' };
+const VOL_LAB = { v2: 'v2 combinato', kronos_centered: 'Kronos ricentrato', kronos_cal: 'Kronos calibrato', kronos_raw: 'Kronos grezzo', garch: 'GARCH(1,1)-t', ewma: 'EWMA', hist24: 'Ultime 24h' };
 const fmt = (v, d = 2) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (v, d = 1) => v == null || isNaN(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, d)}%`;
 const ratio = (v, d = 0) => v == null || isNaN(v) ? '—' : `${fmt(v * 100, d)}%`;
@@ -364,7 +364,7 @@ function renderResearch(R) {
   const n = Object.values(R.n_origins).reduce((a, b) => a + b, 0);
   $('r-meta').textContent = `${Object.keys(R.n_origins).map(coin).join(' · ')} · ${short(R.period[0]).slice(0, 5)}/${R.period[0].slice(0, 4)} → ${short(R.period[1]).slice(0, 5)}/${R.period[1].slice(0, 4)} · ${n} previsioni giornaliere mai viste in taratura`;
   const lab = { kronos: 'Kronos', kronos_cal: 'Kronos calibrato', rw: 'Random walk', garch: 'GARCH(1,1)-t', ewma: 'EWMA', hist24: 'Ultime 24h', hist7d: 'Storica 7 giorni',
-                buy_hold: 'Buy & hold', momentum: 'Momentum', kronos_dir: 'Kronos direzionale', voltarget_kronos: 'Vol-target Kronos', voltarget_garch: 'Vol-target GARCH' };
+                buy_hold: 'Buy & hold', momentum: 'Momentum', kronos_dir: 'Kronos direzionale', voltarget_kronos: 'Vol-target Kronos', voltarget_garch: 'Vol-target GARCH', v2_combo: 'v2 combinato' };
   const best = (obj, key, low = true) => Object.entries(obj).reduce((a, b) => (low ? b[1][key] < a[1][key] : b[1][key] > a[1][key]) ? b : a)[0];
   const crps = Object.fromEntries(Object.entries(R.crps24).map(([k, v]) => [k, { v, c: R.cov80_24[k] }]));
   const bC = best(crps, 'v');
@@ -421,9 +421,9 @@ function render() {
 
   // volatilità
   const vmax = Math.max(...Object.values(s.vol)) * 1.1;
-  $('vol').innerHTML = ['kronos_centered', 'kronos_cal', 'kronos_raw', 'garch', 'ewma', 'hist24'].filter(k => s.vol[k] != null).map(k => `<div class="vbar"><span>${VOL_LAB[k]}</span>
+  $('vol').innerHTML = ['v2', 'kronos_centered', 'kronos_cal', 'kronos_raw', 'garch', 'ewma', 'hist24'].filter(k => s.vol[k] != null).map(k => `<div class="vbar"><span>${VOL_LAB[k]}</span>
      <div class="t"><i style="width:${s.vol[k] / vmax * 100}%;background:${VOL_COL[k]}"></i></div><b style="text-align:right">${fmt(s.vol[k] * 100, 2)}%</b></div>`).join('');
-  $('vol-note').textContent = `"Ultime 24h" è la volatilità realizzata, le altre sono previsioni per le prossime 24h. "Kronos calibrato" è gonfiato perché copre anche il trend inventato dal modello; "Kronos ricentrato" lo rimuove (variante migliore nel paper). Vol-target Kronos usa il calibrato, come pre-registrato.`;
+  $('vol-note').textContent = `"Ultime 24h" è la volatilità realizzata, le altre sono previsioni per le prossime 24h. "Kronos calibrato" è gonfiato perché copre anche il trend inventato dal modello; "Kronos ricentrato" lo rimuove (variante migliore nel paper). Vol-target Kronos usa il calibrato, come pre-registrato. "v2 combinato" unisce Kronos grezzo e GARCH con pesi ristimati ogni giorno sul passato (strategia v2).`;
 
   // strategie
   const st = s.strategies, acc = st.accounts;
