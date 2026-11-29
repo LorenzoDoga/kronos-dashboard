@@ -117,3 +117,27 @@ def future_timestamps(last: pd.Timestamp, interval: str, n: int) -> pd.Series:
     """Timestamp delle prossime `n` candele dopo `last`."""
     step = pd.Timedelta(int(INTERVAL_MS[interval]), unit="ms")
     return pd.Series([pd.Timestamp(last) + step * (i + 1) for i in range(n)])
+
+
+FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate"
+
+
+def fetch_funding(symbol: str, start: str, end: str, session: requests.Session | None = None) -> pd.DataFrame:
+    """Storico dei funding rate del perpetual Binance (colonne: time, rate)."""
+    sess = session or requests.Session()
+    t0 = int(pd.Timestamp(start, tz="UTC").timestamp() * 1000)
+    t1 = int(pd.Timestamp(end, tz="UTC").timestamp() * 1000)
+    rows: list[dict] = []
+    while t0 < t1:
+        resp = sess.get(FUNDING_URL, params={"symbol": symbol.upper(), "startTime": t0, "endTime": t1, "limit": 1000},
+                        timeout=20)
+        resp.raise_for_status()
+        raw = resp.json()
+        if not raw:
+            break
+        rows += [{"time": pd.to_datetime(r["fundingTime"], unit="ms").floor("s"), "rate": float(r["fundingRate"])}
+                 for r in raw]
+        t0 = raw[-1]["fundingTime"] + 1
+        if len(raw) < 1000:
+            break
+    return pd.DataFrame(rows).drop_duplicates("time").sort_values("time").reset_index(drop=True)

@@ -17,7 +17,7 @@ import pandas as pd
 
 from .analysis import (ANN, FEE, OUT_DIR, SLIPPAGE, STRATS, build, deflated_sharpe, diebold_mariano,
                        funding_between, garch_forecast, load_funding, max_drawdown, qlike, sharpe)
-from .experiment import HORIZON
+from .experiment import HORIZON, SYMBOLS
 from .paper import target_voltarget
 
 CAP = 2.0
@@ -25,10 +25,10 @@ MIN_OBS = 30
 
 
 # ------------------------------------------------------------------ dati
-def val_observations(val_tag: str, seed: int = 1) -> pd.DataFrame:
+def val_observations(val_tag: str, symbols=SYMBOLS, seed: int = 1) -> pd.DataFrame:
     """Osservazioni di validazione (vK, vG, RV) usate come storia iniziale."""
     rng = np.random.default_rng(seed)
-    val = build(val_tag, with_baselines=False)
+    val = build(val_tag, symbols, with_baselines=False)
     rows = []
     for sym, recs in val.items():
         for r in recs:
@@ -103,8 +103,10 @@ def mean_diff_test(d: np.ndarray, lag: int = 5) -> tuple[float, float]:
 
 
 # ------------------------------------------------------------------ esecuzione
-def run(tag: str, val_tag: str, out_name: str = "walkforward_v2") -> dict:
-    src = OUT_DIR / tag
+def run(tag: str, val_tag: str, out_name: str = "walkforward_v2", src_name: str | None = None) -> dict:
+    """`src_name`: cartella dell'analisi di test da cui leggere vol_eval e strategie (default: il tag)."""
+    src = OUT_DIR / (src_name or tag)
+    symbols = json.loads((src / "summary.json").read_text()).get("symbols", SYMBOLS)
     paper_summary = json.loads((src / "summary.json").read_text())
     target_vol = paper_summary["target_daily_vol"]
     vf = pd.read_csv(src / "vol_eval.csv", parse_dates=["time"])
@@ -116,7 +118,7 @@ def run(tag: str, val_tag: str, out_name: str = "walkforward_v2") -> dict:
         hist = pd.read_csv(cache, parse_dates=["time"])
     else:
         print("storia iniziale: GARCH sulle origini di validazione…", flush=True)
-        hist = val_observations(val_tag)
+        hist = val_observations(val_tag, symbols)
         cache.parent.mkdir(parents=True, exist_ok=True)
         hist.to_csv(cache, index=False)
     print("walk-forward sulle origini di test…", flush=True)
@@ -124,7 +126,7 @@ def run(tag: str, val_tag: str, out_name: str = "walkforward_v2") -> dict:
 
     # previsione: QLIKE e Diebold-Mariano (ipotesi primaria)
     q = {m: qlike(wf["rv"], wf[m]) for m in ("v2", "garch", "kronos", "ewma", "hist7d")}
-    # le perdite vanno allineate per giorno: media sui tre asset, poi DM sulla serie giornaliera
+    # le perdite vanno allineate per giorno: media sugli asset, poi DM sulla serie giornaliera
     qd = pd.DataFrame({m: v for m, v in q.items()}).assign(time=wf["time"].to_numpy()).groupby("time").mean()
     forecast = {
         "qlike": {m: float(np.mean(v)) for m, v in q.items()},
@@ -155,7 +157,7 @@ def run(tag: str, val_tag: str, out_name: str = "walkforward_v2") -> dict:
     out = OUT_DIR / out_name
     out.mkdir(parents=True, exist_ok=True)
     summary = {"tag": tag, "val_tag": val_tag, "target_daily_vol": target_vol, "n_test_obs": len(wf),
-               "n_history_obs": len(hist), "forecast": forecast, "economics": econ}
+               "n_history_obs": len(hist), "symbols": list(symbols), "forecast": forecast, "economics": econ}
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
     wf.to_csv(out / "walkforward.csv", index=False)
     # storia completa con esito noto: punto di partenza della combinazione nel forward test live
@@ -191,8 +193,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--tag", default="test_T1_p0.9_n30_base")
     ap.add_argument("--val-tag", default="val_T1_p0.9_n30_base")
+    ap.add_argument("--src", default=None, help="cartella dell'analisi di test (default: il tag)")
+    ap.add_argument("--out", default="walkforward_v2")
     a = ap.parse_args()
-    s = run(a.tag, a.val_tag)
+    s = run(a.tag, a.val_tag, a.out, a.src)
     print(json.dumps(s, indent=1, default=float))
 
 

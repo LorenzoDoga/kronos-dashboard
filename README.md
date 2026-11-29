@@ -67,6 +67,41 @@ alle altre strategie: è lì che si vedrà se regge su dati che nessuno ha ancor
 python -m kronosdash.walkforward      # rigenera il backtest in pochi secondi
 ```
 
+## Replica su 5 criptovalute nuove
+
+Stesse regole e stesso periodo, applicati senza modifiche a XRP, BNB, DOGE, ADA e AVAX, monete mai
+analizzate prima. Le regole e le ipotesi sono state [pre-registrate](docs/preregistrazione_v2_replica.md)
+prima di scaricare i dati. 297 giorni di test per moneta, 1.485 previsioni in tutto.
+
+| Feb → nov 2026, portafoglio delle 5 monete, al netto dei costi | v2 | Vol-target GARCH | Vol-target Kronos | Buy & hold |
+|---|---|---|---|---|
+| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,347** | 0,387 | 0,716 (calibrato) | — |
+| Rendimento netto | −36,3% | −39,0% | **−7,5%** | −40,8% |
+| Sharpe annualizzato | −0,98 | −1,21 | **−0,22** | −1,12 |
+
+- **Ipotesi primaria confermata.** v2 prevede la volatilità meglio di GARCH: QLIKE più bassa del 10%,
+  Diebold-Mariano **p = 0,004**. Batte anche la volatilità degli ultimi 7 giorni (p = 0,03).
+  Su BTC/ETH/SOL lo stesso vantaggio non era significativo; qui, su dati davvero nuovi, lo è.
+- **Ipotesi economica non confermata.** Il portafoglio v2 perde il 36%, come GARCH e il buy & hold.
+  La differenza da vol-target GARCH non è significativa (p = 0,61), così come quella dal buy & hold
+  (p = 0,35). Il Deflated Sharpe su 31 tentativi è 0,03. Prevedere meglio la volatilità non basta a
+  guadagnare in un mercato che scende del 40%.
+- **Replica del paper.** Le conclusioni principali reggono:
+  - Kronos da solo sbaglia più di GARCH e del random walk sulla distribuzione dei prezzi.
+    A 24 ore il CRPS è 340 bp contro 170, e l'intervallo all'80% copre solo il 41% dei casi.
+  - Sulla direzione a 24 ore indovina il 50,7% (IC 48–53%), cioè il caso.
+  - La sua volatilità contiene informazione che GARCH non ha: nel test di encompassing t = 8,4.
+- **Da notare con cautela.** Il vol-target Kronos perde molto meno degli altri (−7,5%), soprattutto perché
+  la sua previsione calibrata sovrastima la volatilità di circa 3 volte. Così tiene posizioni molto più
+  piccole, e in un mercato in calo perde meno. Non era
+  un'ipotesi pre-registrata.
+
+```bash
+python -m kronosdash.analysis test --tag test_T1_p0.9_n30_base --val-tag val_T1_p0.9_n30_base \
+  --symbols XRPUSDT BNBUSDT DOGEUSDT ADAUSDT AVAXUSDT --out replica_base
+python -m kronosdash.walkforward --src replica_base --out walkforward_v2_replica
+```
+
 ## Installazione
 
 ```bash

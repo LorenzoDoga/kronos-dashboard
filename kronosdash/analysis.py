@@ -478,20 +478,20 @@ def _jsonable(o):
     return o
 
 
-def run_test(tag: str, val_tag: str) -> dict:
-    out = OUT_DIR / tag
+def run_test(tag: str, val_tag: str, symbols=SYMBOLS, out_name: str | None = None) -> dict:
+    out = OUT_DIR / (out_name or tag)
     out.mkdir(parents=True, exist_ok=True)
     print("validazione: stimo il fattore di calibrazione e la volatilità obiettivo…", flush=True)
-    val = build(val_tag, with_baselines=False)
+    val = build(val_tag, symbols, with_baselines=False)
     k = fit_scale(val)
     target_vol = float(np.median([np.sqrt(r["rv"]) for recs in val.values() for r in recs]))
     print("test: costruisco baseline GARCH e random walk…", flush=True)
-    test = build(tag)
+    test = build(tag, symbols)
     ev = evaluate(test, k)
     vf = vol_forecasts(test)
     sr = strategies(test, vf, target_vol)
     summary = {
-        "tag": tag, "val_tag": val_tag,
+        "tag": tag, "val_tag": val_tag, "symbols": list(symbols),
         "period": [str(min(r["time"] for recs in test.values() for r in recs)),
                    str(max(r["time"] for recs in test.values() for r in recs))],
         "n_origins": {s: len(v) for s, v in test.items()},
@@ -517,12 +517,14 @@ def main() -> None:
     t = sub.add_parser("test")
     t.add_argument("--tag", required=True)
     t.add_argument("--val-tag", required=True)
+    t.add_argument("--symbols", nargs="+", default=SYMBOLS)
+    t.add_argument("--out", default=None, help="cartella in results/analysis (default: il tag)")
     a = ap.parse_args()
     if a.cmd == "select":
         tags = a.tags or sorted({p.name.rsplit("_", 1)[0] for p in RAW_DIR.glob("val_*.npz")})
         select(tags)
     else:
-        run_test(a.tag, a.val_tag)
+        run_test(a.tag, a.val_tag, a.symbols, a.out)
 
 
 if __name__ == "__main__":

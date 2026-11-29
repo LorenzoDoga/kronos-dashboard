@@ -63,7 +63,7 @@ def config_tag(split: str, T: float, top_p: float, samples: int, model: str = "s
 
 
 def run(split: str, T: float, top_p: float, samples: int, symbols=SYMBOLS, origins_per_batch: int = 4,
-        model: str = "small") -> None:
+        model: str = "small", pause: float = 0.0) -> None:
     pred = load_predictor(model)
     tag = config_tag(split, T, top_p, samples, model)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,6 +97,8 @@ def run(split: str, T: float, top_p: float, samples: int, symbols=SYMBOLS, origi
             n = b + len(chunk)
             rate = (time.time() - t0) / n
             print(f"  {sym} {n}/{len(todo)}  {rate:.1f}s/origine  ETA {rate * (len(todo) - n) / 60:.0f} min", flush=True)
+            if pause:
+                time.sleep(pause)  # lascia respirare la GPU se il computer è in uso
 
 
 def main() -> None:
@@ -107,8 +109,10 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=30)
     ap.add_argument("--symbols", nargs="+", default=SYMBOLS)
     ap.add_argument("--model", choices=["mini", "small", "base"], default="small")
+    ap.add_argument("--batch", type=int, default=4, help="origini per chiamata al modello")
+    ap.add_argument("--pause", type=float, default=0.0, help="secondi di pausa tra un blocco e l'altro")
     a = ap.parse_args()
-    run(a.split, a.T, a.top_p, a.samples, a.symbols, model=a.model)
+    run(a.split, a.T, a.top_p, a.samples, a.symbols, origins_per_batch=a.batch, model=a.model, pause=a.pause)
 
 
 if __name__ == "__main__":
