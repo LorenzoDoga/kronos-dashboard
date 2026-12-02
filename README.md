@@ -131,6 +131,13 @@ A ogni candela oraria chiusa genera 100 scenari con Kronos-base per BTC, ETH e S
 
 Lo stato è salvato in `state/` e sopravvive ai riavvii.
 
+**Decisioni saltate.** Se il Mac è spento o in stop alle 23:00 UTC, la decisione del giorno salta.
+Si può recuperare con `python -m kronosdash.recover --time "AAAA-MM-GG 23:00:00"`. Lo script dà al
+modello solo le candele fino a quell'ora, usa un seme fisso e ricostruisce la curva del capitale ora per
+ora con i prezzi reali. È consentito **un solo tentativo** per decisione: viene registrato in
+`state/recovered.jsonl` prima di far girare il modello, così il bilancio si può fare con e senza i
+giorni recuperati. Recuperate finora: 1° dicembre 2026.
+
 ### Riprodurre il paper
 
 ```bash
@@ -180,6 +187,7 @@ kronosdash/analysis.py   baseline, metriche, test statistici, volatilità, strat
 kronosdash/exploratory.py scomposizione posizione/scala (analisi esplorativa)
 kronosdash/walkforward.py backtest walk-forward della strategia v2
 kronosdash/server.py     server della dashboard e forward test
+kronosdash/recover.py    recupero di una decisione giornaliera saltata (un solo tentativo)
 kronosdash/paper.py      conto di paper trading (posizioni frazionarie, commissioni)
 kronosdash/forecast.py   scenari multipli con Kronos
 kronosdash/data.py       download e cache delle candele Binance
