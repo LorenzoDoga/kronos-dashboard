@@ -127,7 +127,10 @@ scores comparable across assets. Scores are reported in basis points (bp).
 
 \paragraph{Baselines.} (i) \emph{Bootstrap random walk} (RW): 1{,}000 paths obtained by resampling the
 demeaned hourly log returns of the last 512 hours. (ii) \emph{GARCH(1,1)-$t$} with zero mean, re-estimated
-at every origin on the last 1{,}000 hourly returns, with 1{,}000 simulated paths. (iii) For point
+at every origin on the last 1{,}000 hourly returns, with 1{,}000 simulated paths for the
+predictive distribution; its 24h variance forecast is the analytic one.\footnote{An earlier version
+used the mean of the simulated variances, which with very heavy tails ($\nu\approx2.5$--$3$) was noisy and
+not reproducible. All results were recomputed with the analytic variance; no conclusion changed.} (iii) For point
 forecasts, the \emph{no-change} forecast $\hat y=0$. (iv) For direction, 24h \emph{momentum}.
 
 \paragraph{Scores.} For an ensemble $x_1,\dots,x_n$ and outcome $y$ the fair CRPS is

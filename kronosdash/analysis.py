@@ -132,17 +132,30 @@ def rw_logpaths(hourly_logret: np.ndarray, rng: np.random.Generator, n: int = N_
 
 
 def garch_forecast(hourly_logret: np.ndarray, rng: np.random.Generator, n: int = N_BASE):
-    """Ritorna (log-path simulati (n, H), varianza prevista del rendimento a 24h)."""
+    """Ritorna (log-path simulati (n, H), varianza prevista del rendimento a 24h).
+
+    La varianza a 24h è quella analitica (esatta e ripetibile). Fino al 4 dicembre 2026 veniva presa
+    dalla media delle simulazioni, che con code t pesanti (nu ≈ 2,5–3) era molto rumorosa e,
+    in arch 9, non ripetibile perché `random_state` viene ignorato. Le simulazioni (usate per il
+    CRPS di GARCH) ora usano shock t standardizzati generati da `rng`, quindi sono ripetibili.
+    """
     from arch import arch_model
 
     r = hourly_logret[-GARCH_WINDOW:] * 100
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res = arch_model(r, mean="Zero", vol="GARCH", p=1, q=1, dist="t").fit(disp="off")
-        fc = res.forecast(horizon=HORIZON, method="simulation", simulations=n, reindex=False,
-                          random_state=np.random.RandomState(rng.integers(2**31)))
-    sims = fc.simulations.values[0] / 100          # (n, H) rendimenti orari
-    var24 = float(fc.variance.values[0].sum()) / 1e4
+        nu = float(res.params["nu"])
+        seed = int(rng.integers(2**31))
+
+        def shocks(size):
+            g = np.random.default_rng(seed)
+            return g.standard_t(nu, size) * np.sqrt((nu - 2) / nu)
+
+        sim = res.forecast(horizon=HORIZON, method="simulation", simulations=n, reindex=False, rng=shocks)
+        exact = res.forecast(horizon=HORIZON, reindex=False)
+    sims = sim.simulations.values[0] / 100          # (n, H) rendimenti orari
+    var24 = float(exact.variance.values[0].sum()) / 1e4
     return np.cumsum(sims, axis=1), var24
 
 

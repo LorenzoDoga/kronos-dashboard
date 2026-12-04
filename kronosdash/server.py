@@ -184,12 +184,17 @@ class Engine:
                 "recent": done[-8:][::-1]}
 
     # ------------------------------------------------------------ ciclo
-    def cycle_symbol(self, sym: str) -> None:
+    def cycle_symbol(self, sym: str, asof: pd.Timestamp | None = None, df: pd.DataFrame | None = None) -> None:
+        """Un ciclo per `sym`. Con `asof` (recupero) usa solo le candele fino a quell'ora
+        e non aggiorna lo stato mostrato dalla dashboard."""
         from .analysis import garch_forecast, scale_paths_steps
 
         t0 = time.time()
-        df = fetch_klines(sym, "1h", 1100)
+        if df is None:
+            df = fetch_klines(sym, "1h", 1100)
         last_ts, last = df["timestamps"].iloc[-1], float(df["close"].iloc[-1])
+        if asof is not None:
+            assert last_ts == asof, "le candele devono finire all'ora della decisione recuperata"
         R = self.research
         fc = forecast(df, horizon=self.horizon, n_samples=self.samples, interval="1h",
                       temperature=R["T"], top_p=R["top_p"], predictor=self.predictor)
@@ -235,7 +240,10 @@ class Engine:
         for name in STRATEGIES:
             path = self.state_dir / f"paper_{sym}_{name}.json"
             acc = PaperAccount.load(path, threshold=self.threshold, fee=self.fee)
-            if last_ts.hour == DECISION_HOUR and acc.last_decision != str(last_ts):
+            due = acc.last_decision is None or acc.last_decision < str(last_ts)
+            if asof is not None:
+                due = acc.last_decision is not None and acc.last_decision < str(last_ts)
+            if last_ts.hour == DECISION_HOUR and due:
                 if name == "v2_combo":
                     self.v2.record(sym, str(last_ts), var["kronos_raw"], var_garch)
                 acc.rebalance(str(last_ts), last, targets[name], info[name])
@@ -244,6 +252,10 @@ class Engine:
                 acc.mark(str(last_ts), last)
             acc.save(path)
             accounts[name] = acc
+        if asof is not None:
+            self.say(f"{sym}: decisione del {last_ts} RECUPERATA → " + ", ".join(
+                f"{n}={accounts[n].position:+.2f}" for n in STRATEGIES))
+            return
         if decided:
             self.say(f"{sym}: decisioni giornaliere → " + ", ".join(
                 f"{n}={accounts[n].position:+.2f}" for n in STRATEGIES))
@@ -297,11 +309,17 @@ class Engine:
             R = self.research
             self.say(f"modello pronto su {self.predictor.device} · T={R['T']} top_p={R['top_p']} · "
                      f"calibrazione: {'sì (k24=%.2f)' % R['k'][-1] if R['summary'] else 'no'}")
+        from .recover import recover_missed, rebuild_if_gaps
         for sym in self.symbols:
             try:
+                recover_missed(self, sym)
                 self.cycle_symbol(sym)
             except Exception as e:  # noqa: BLE001 — un asset in errore non blocca gli altri
                 self.say(f"{sym}: errore {e!r}")
+        try:
+            rebuild_if_gaps(self)
+        except Exception as e:  # noqa: BLE001
+            self.say(f"ricostruzione curve: errore {e!r}")
 
     def loop(self) -> None:
         while True:

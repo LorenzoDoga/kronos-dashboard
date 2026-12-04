@@ -25,10 +25,10 @@ validazione precedente, **prima** di guardare il test.
 | **Distribuzione prevista** | Kronos è **significativamente peggiore** di GARCH(1,1) e del random walk a tutti gli orizzonti da 1 a 24h (CRPS 227 vs 151 bp a 24h, Diebold-Mariano p < 0,001) |
 | **Calibrazione** | Molto troppo sicuro di sé: l'intervallo all'80% contiene il prezzo reale solo il **44%** delle volte |
 | **Direzione** | Giusta il **47,8%** delle volte (IC 95%: 44,5–51,0%), indistinguibile dal caso |
-| **Volatilità** | Da solo peggiore di GARCH, ma **aggiunge informazione significativa** a GARCH (test di encompassing, t = 4,9) |
+| **Volatilità** | Da solo peggiore di GARCH, ma **aggiunge informazione significativa** a GARCH (test di encompassing, t = 5,9) |
 | **Strategie** | Nessuna sopravvive a commissioni, funding e correzione per tentativi multipli (Deflated Sharpe ≤ 0,25) |
 | **Scoperta principale** *(esplorativa)* | L'errore viene soprattutto da un **trend inventato**: togliendolo e ricalibrando la scala, Kronos si avvicina a GARCH ed è statisticamente equivalente a 6–12h |
-| **Modello più grande** *(Kronos-base, 4× parametri)* | Il prezzo **non migliora**, anzi a 24h peggiora (CRPS 288 vs 227 bp, p < 0,001). La **volatilità migliora molto** (R² Mincer-Zarnowitz da 0,10 a 0,22; encompassing t = 8,7): ricentrato, batte GARCH a 12h (p = 0,012) |
+| **Modello più grande** *(Kronos-base, 4× parametri)* | Il prezzo **non migliora**, anzi a 24h peggiora (CRPS 288 vs 227 bp, p < 0,001). La **volatilità migliora molto** (R² Mincer-Zarnowitz da 0,10 a 0,22; encompassing t = 8,9): ricentrato, batte GARCH a 12h (p = 0,006) |
 
 <p>
 <img src="docs/fig_crps.png" width="48%" alt="CRPS per orizzonte">
@@ -46,16 +46,16 @@ GARCH, con pesi ristimati ogni giorno usando solo i dati passati. Le regole sono
 
 | Feb → nov 2026, portafoglio BTC/ETH/SOL, al netto dei costi | v2 | Vol-target GARCH | Buy & hold |
 |---|---|---|---|
-| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,433** | 0,475 | — |
-| Rendimento netto | **−13,3%** | −20,8% | −26,7% |
-| Sharpe annualizzato | **−0,34** | −0,63 | −0,71 |
+| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,434** | 0,498 | — |
+| Rendimento netto | **−12,6%** | −17,7% | −26,7% |
+| Sharpe annualizzato | **−0,32** | −0,54 | −0,71 |
 
-- **Volatilità:** v2 sbaglia in media il 9% in meno di GARCH, ma la differenza **non è
-  statisticamente significativa** (Diebold-Mariano p = 0,26) ed è pari alla semplice volatilità
+- **Volatilità:** v2 sbaglia in media il 13% in meno di GARCH, ma la differenza **non è
+  statisticamente significativa** (Diebold-Mariano p = 0,10) ed è pari alla semplice volatilità
   degli ultimi 7 giorni.
 - **Rendimenti:** v2 perde meno di GARCH e del buy & hold, ma solo perché è una strategia sempre long
   in un mercato in calo che riduce l'esposizione nei momenti agitati; la differenza non è significativa
-  (p = 0,25) e il Deflated Sharpe su 19 tentativi è 0,11.
+  (p = 0,47) e il Deflated Sharpe su 19 tentativi è 0,12.
 - **Pesi:** all'inizio la combinazione si affida soprattutto a Kronos, poi sposta il peso verso GARCH.
 
 ![walk-forward](docs/fig_walkforward.png)
@@ -75,22 +75,22 @@ prima di scaricare i dati. 297 giorni di test per moneta, 1.485 previsioni in tu
 
 | Feb → nov 2026, portafoglio delle 5 monete, al netto dei costi | v2 | Vol-target GARCH | Vol-target Kronos | Buy & hold |
 |---|---|---|---|---|
-| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,347** | 0,387 | 0,716 (calibrato) | — |
-| Rendimento netto | −36,3% | −39,0% | **−7,5%** | −40,8% |
-| Sharpe annualizzato | −0,98 | −1,21 | **−0,22** | −1,12 |
+| Errore sulla volatilità (QLIKE, più basso è meglio) | **0,348** | 0,392 | 0,716 (calibrato) | — |
+| Rendimento netto | −36,1% | −37,9% | **−7,5%** | −40,8% |
+| Sharpe annualizzato | −0,97 | −1,19 | **−0,22** | −1,12 |
 
-- **Ipotesi primaria confermata.** v2 prevede la volatilità meglio di GARCH: QLIKE più bassa del 10%,
-  Diebold-Mariano **p = 0,004**. Batte anche la volatilità degli ultimi 7 giorni (p = 0,03).
+- **Ipotesi primaria confermata.** v2 prevede la volatilità meglio di GARCH: QLIKE più bassa dell'11%,
+  Diebold-Mariano **p = 0,003**. Batte anche la volatilità degli ultimi 7 giorni (p = 0,03).
   Su BTC/ETH/SOL lo stesso vantaggio non era significativo; qui, su dati davvero nuovi, lo è.
 - **Ipotesi economica non confermata.** Il portafoglio v2 perde il 36%, come GARCH e il buy & hold.
-  La differenza da vol-target GARCH non è significativa (p = 0,61), così come quella dal buy & hold
-  (p = 0,35). Il Deflated Sharpe su 31 tentativi è 0,03. Prevedere meglio la volatilità non basta a
+  La differenza da vol-target GARCH non è significativa (p = 0,74), così come quella dal buy & hold
+  (p = 0,32). Il Deflated Sharpe su 31 tentativi è 0,03. Prevedere meglio la volatilità non basta a
   guadagnare in un mercato che scende del 40%.
 - **Replica del paper.** Le conclusioni principali reggono:
   - Kronos da solo sbaglia più di GARCH e del random walk sulla distribuzione dei prezzi.
     A 24 ore il CRPS è 340 bp contro 170, e l'intervallo all'80% copre solo il 41% dei casi.
   - Sulla direzione a 24 ore indovina il 50,7% (IC 48–53%), cioè il caso.
-  - La sua volatilità contiene informazione che GARCH non ha: nel test di encompassing t = 8,4.
+  - La sua volatilità contiene informazione che GARCH non ha: nel test di encompassing t = 8,1.
 - **Da notare con cautela.** Il vol-target Kronos perde molto meno degli altri (−7,5%), soprattutto perché
   la sua previsione calibrata sovrastima la volatilità di circa 3 volte. Così tiene posizioni molto più
   piccole, e in un mercato in calo perde meno. Non era
@@ -101,6 +101,20 @@ python -m kronosdash.analysis test --tag test_T1_p0.9_n30_base --val-tag val_T1_
   --symbols XRPUSDT BNBUSDT DOGEUSDT ADAUSDT AVAXUSDT --out replica_base
 python -m kronosdash.walkforward --src replica_base --out walkforward_v2_replica
 ```
+
+## Correzione di GARCH (4 dicembre 2026)
+
+La varianza prevista da GARCH(1,1)-t, il termine di confronto principale, veniva calcolata come media di
+simulazioni casuali. Con code t molto pesanti (ν ≈ 2,5–3) quel numero era rumoroso: con gli stessi dati
+ETH dava valori tra il 4,2% e il 7,9%. In più, con arch 9, non era ripetibile. Ora si usa la **varianza
+analitica**, esatta e identica a ogni esecuzione. È la stessa quantità prevista dalle regole
+pre-registrate, solo misurata senza errore.
+
+Tutte le analisi sono state rifatte e **nessuna conclusione cambia**: stessi segni, stessi test
+significativi e non significativi. GARCH esatto è un po' più distorto verso l'alto (QLIKE 0,498 contro
+0,465–0,475), perché la media simulata, per caso, lo sottostimava. I risultati di prima restano in
+`results/analysis/_prima_della_correzione_garch/`. Nel forward test live la correzione vale dalle
+decisioni del 4 dicembre 2026.
 
 ## Installazione
 
@@ -132,7 +146,8 @@ A ogni candela oraria chiusa genera 100 scenari con Kronos-base per BTC, ETH e S
 Lo stato è salvato in `state/` e sopravvive ai riavvii.
 
 **Decisioni saltate.** Se il Mac è spento o in stop alle 23:00 UTC, la decisione del giorno salta.
-Si può recuperare con `python -m kronosdash.recover --time "AAAA-MM-GG 23:00:00"`. Lo script dà al
+Al primo ciclo con la connessione la dashboard la recupera **da sola** (fino a 14 giorni) e ricostruisce
+le ore mancanti. A mano si può fare con `python -m kronosdash.recover --time "AAAA-MM-GG 23:00:00"`. Lo script dà al
 modello solo le candele fino a quell'ora, usa un seme fisso e ricostruisce la curva del capitale ora per
 ora con i prezzi reali. È consentito **un solo tentativo** per decisione: viene registrato in
 `state/recovered.jsonl` prima di far girare il modello, così il bilancio si può fare con e senza i
